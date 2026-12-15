@@ -12,7 +12,312 @@ h1,h2,h3,h4{font-family:var(--serif);line-height:1.18;margin:0;letter-spacing:-.
 .plan-table:disabled{background:#e9e7e5;color:#625b5b;cursor:default}
 .plan-table span,.plan-table small{font-size:.75rem;line-height:1.2}
 .booking>div{min-width:0}
-</style></head><body><a class="skip" href="#main">Skip to content</a><header><div class="mast wrap"><a href="#welcome" class="brand" aria-label="International Shabbaton home"><img src="data:image/png;base64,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" alt="International Shabbaton"></a><nav aria-label="Main navigation"><a href="#welcome" data-nav="welcome">Registration</a><a href="#rules" data-nav="rules">Rules for review</a><a href="#staff" data-nav="staff">Staff demo</a></nav><a class="mainlink" href="https://russianshabbaton.com/" target="_blank" rel="noopener">Event website <span aria-hidden="true">↗</span></a></div></header><main id="main" tabindex="-1"></main><div id="toast" role="status" aria-live="polite"></div><footer><div class="wrap"><b>Russian Shabbaton</b><span>December 15 review copy · March 2027</span><a href="#rules">Rules for review</a></div></footer><script>"use strict";
+</style></head><body><a class="skip" href="#main">Skip to content</a><header><div class="mast wrap"><a href="#welcome" class="brand" aria-label="International Shabbaton home"><img src="data:image/png;base64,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" alt="International Shabbaton"></a><nav aria-label="Main navigation"><a href="#welcome" data-nav="welcome">Registration</a><a href="#rules" data-nav="rules">Rules for review</a><a href="#staff" data-nav="staff">Staff demo</a></nav><a class="mainlink" href="https://russianshabbaton.com/" target="_blank" rel="noopener">Event website <span aria-hidden="true">↗</span></a></div></header><main id="main" tabindex="-1"></main><div id="toast" role="status" aria-live="polite"></div><footer><div class="wrap"><b>Russian Shabbaton</b><span>December 15 review copy · March 2027</span><a href="#rules">Rules for review</a></div></footer><script>// Hotel room number, hotel type and listed connecting room. No guest data.
+const hotelRooms = [
+  ["203","Double",""],
+  ["205","King","207"],
+  ["206","Double",""],
+  ["207","Double","205"],
+  ["208","King","210"],
+  ["209","Double",""],
+  ["210","Double","208"],
+  ["211","Double",""],
+  ["212","Double",""],
+  ["213","Double",""],
+  ["214","Double",""],
+  ["216","King","218"],
+  ["217","Double",""],
+  ["218","Double","216"],
+  ["219","Double","221"],
+  ["220","Double","222"],
+  ["221","Double","219"],
+  ["222","Double","220"],
+  ["223","Double",""],
+  ["224","Double",""],
+  ["226","Double",""],
+  ["303","Double",""],
+  ["305","King","307"],
+  ["306","King",""],
+  ["307","Double","305"],
+  ["308","King",""],
+  ["309","King",""],
+  ["310","Double",""],
+  ["311","King",""],
+  ["312","King",""],
+  ["313","Double",""],
+  ["314","King",""],
+  ["316","Double",""],
+  ["317","King",""],
+  ["318","King",""],
+  ["319","King","321"],
+  ["320","King","322"],
+  ["321","Double","319"],
+  ["322","Double","320"],
+  ["323","Double",""],
+  ["324","King",""],
+  ["326","King",""],
+  ["2028","Double",""],
+  ["2031","Jr. Double","2033"],
+  ["2033","Double","2031"],
+  ["2035","Double","2037"],
+  ["2037","Double","2035"],
+  ["2039","Double","2041"],
+  ["2041","Double","2039"],
+  ["2043","Double","2045"],
+  ["2045","Double","2043"],
+  ["2047","Double",""],
+  ["2048","Double","2050"],
+  ["2050","Double","2048"],
+  ["2052","Double","2054"],
+  ["2054","Double","2052"],
+  ["2056","Jr. Double",""],
+  ["2058","Double",""],
+  ["2060","Double",""],
+  ["2062","Double",""],
+  ["2063","Executive Double",""],
+  ["2064","Double",""],
+  ["2065","Double","2067"],
+  ["2066","Double",""],
+  ["2067","Double","2065"],
+  ["2068","Double",""],
+  ["2069","Double","2071"],
+  ["2070","Double",""],
+  ["2071","Double","2069"],
+  ["2073","Double","2075"],
+  ["2075","Double","2073"],
+  ["2076","Double","2078"],
+  ["2077","Double","2079"],
+  ["2078","Double","2076"],
+  ["2079","Double","2077"],
+  ["2080","Double","2082"],
+  ["2081","Double","2083"],
+  ["2082","Double","2080"],
+  ["2083","Double","2081"],
+  ["2084","Double","2086"],
+  ["2085","Executive Double",""],
+  ["2086","Double","2084"],
+  ["2088","Double",""],
+  ["2096","Double","2098"],
+  ["2097","Double",""],
+  ["2098","Double","2096"],
+  ["2099","Double","2101"],
+  ["2100","Double","2102"],
+  ["2101","Double","2099"],
+  ["2102","Double","2100"],
+  ["2103","Double","2105"],
+  ["2104","Double","2106"],
+  ["2105","Double","2103"],
+  ["2106","Double","2104"],
+  ["2107","Double",""],
+  ["2108","Double",""],
+  ["2109","Double",""],
+  ["2110","Double",""],
+  ["2118","Double",""],
+  ["2120","Double",""],
+  ["2121","Jr. Double",""],
+  ["2122","Double",""],
+  ["2123","Double","2125"],
+  ["2124","Double",""],
+  ["2125","King","2123"],
+  ["2126","Jr. Double",""],
+  ["3028","Double","3030"],
+  ["3030","Double","3028"],
+  ["3031","Jr. Double",""],
+  ["3032","Double",""],
+  ["3033","King",""],
+  ["3034","Double",""],
+  ["3035","Double","3037"],
+  ["3036","Double","3038"],
+  ["3037","Double","3035"],
+  ["3038","King","3036"],
+  ["3039","Double","3041"],
+  ["3040","Double","3042"],
+  ["3041","King","3039"],
+  ["3042","Double","3040"],
+  ["3043","King",""],
+  ["3044","Double","3046"],
+  ["3045","Double",""],
+  ["3046","Double","3044"],
+  ["3047","King",""],
+  ["3048","King","3050"],
+  ["3050","Double","3048"],
+  ["3052","King",""],
+  ["3054","King",""],
+  ["3056","Jr. Double",""],
+  ["3058","King",""],
+  ["3060","King",""],
+  ["3062","Double",""],
+  ["3063","Executive Double",""],
+  ["3064","Double","3066"],
+  ["3065","Double",""],
+  ["3066","Double","3064"],
+  ["3067","Double",""],
+  ["3068","Double","3070"],
+  ["3069","Double","3071"],
+  ["3070","Double","3068"],
+  ["3071","Double","3069"],
+  ["3072","Double",""],
+  ["3073","Double",""],
+  ["3074","Double",""],
+  ["3075","Double",""],
+  ["3076","King","3078"],
+  ["3077","Double",""],
+  ["3078","Double","3076"],
+  ["3079","Double",""],
+  ["3080","Double",""],
+  ["3081","Double","3083"],
+  ["3082","Double",""],
+  ["3083","Double","3081"],
+  ["3084","Double",""],
+  ["3085","Executive Double",""],
+  ["3086","Double",""],
+  ["3088","Double",""],
+  ["3090","Jr. Double",""],
+  ["3092","Double","3094"],
+  ["3094","Double","3092"],
+  ["3096","Double",""],
+  ["3097","Double",""],
+  ["3098","Double",""],
+  ["3099","Double","3101"],
+  ["3100","Double","3102"],
+  ["3101","Double","3099"],
+  ["3102","Double","3100"],
+  ["3103","Double","3105"],
+  ["3104","Double","3106"],
+  ["3105","Double","3103"],
+  ["3106","Double","3104"],
+  ["3107","Double","3109"],
+  ["3108","King","3110"],
+  ["3109","Handicap Double","3107"],
+  ["3110","Handicap Double","3108"],
+  ["3111","Handicap King",""],
+  ["3112","Handicap King",""],
+  ["3113","Jr. Double",""],
+  ["3114","Handicap King",""],
+  ["3116","Handicap King",""],
+  ["3118","Double",""],
+  ["3120","Double",""],
+  ["3121","Jr. Double",""],
+  ["3122","Double",""],
+  ["3123","Double","3125"],
+  ["3124","Double",""],
+  ["3125","King","3123"],
+  ["3126","Jr. Double",""],
+  ["3129","Double",""],
+  ["3130","Double","3131"],
+  ["3131","Double","3130"],
+  ["3132","Double",""],
+  ["3133","Double",""],
+  ["3134","Double",""],
+  ["3135","Double",""],
+  ["3136","Double",""],
+  ["3137","Double",""],
+  ["3138","Double","3139"],
+  ["3139","Double","3138"],
+  ["3140","Double",""],
+  ["4028","Double",""],
+  ["4030","Double",""],
+  ["4032","Double",""],
+  ["4033","Double",""],
+  ["4034","Double",""],
+  ["4035","Double","4037"],
+  ["4036","Double",""],
+  ["4037","Double","4035"],
+  ["4038","Double",""],
+  ["4039","Double","4041"],
+  ["4040","Double",""],
+  ["4041","Double","4039"],
+  ["4042","Double",""],
+  ["4043","Double",""],
+  ["4044","Double",""],
+  ["4045","Double",""],
+  ["4046","Double",""],
+  ["4047","Double",""],
+  ["4048","Double",""],
+  ["4050","Double",""],
+  ["4052","Double",""],
+  ["4054","Double",""],
+  ["4058","Double",""],
+  ["4060","Double",""],
+  ["4062","Double",""],
+  ["4064","Double",""],
+  ["4065","Double",""],
+  ["4066","Double",""],
+  ["4067","Double",""],
+  ["4068","Double",""],
+  ["4069","Double",""],
+  ["4070","Double",""],
+  ["4071","Double",""],
+  ["4072","Double",""],
+  ["4073","Double",""],
+  ["4074","Double",""],
+  ["4075","Double",""],
+  ["4076","Double",""],
+  ["4077","Double",""],
+  ["4078","Double",""],
+  ["4079","Double",""],
+  ["4080","Double",""],
+  ["4081","Double","4083"],
+  ["4082","Double",""],
+  ["4083","Double","4081"],
+  ["4084","Double",""],
+  ["4086","Double",""],
+  ["4088","Double",""],
+  ["4092","Double",""],
+  ["4094","Double",""],
+  ["4096","Double",""],
+  ["4097","Double",""],
+  ["4098","Double",""],
+  ["4099","Double","4101"],
+  ["4100","Double",""],
+  ["4101","Double","4099"],
+  ["4102","Double",""],
+  ["4103","Double","4105"],
+  ["4104","Double",""],
+  ["4105","Double","4103"],
+  ["4106","Double",""],
+  ["4107","Double",""],
+  ["4108","Double",""],
+  ["4109","Handicap Double",""],
+  ["4110","Handicap Double",""],
+  ["4111","Handicap Double",""],
+  ["4112","Handicap Double",""],
+  ["4114","Handicap Double",""],
+  ["4116","Handicap Double",""],
+  ["4118","Double",""],
+  ["4120","Double",""],
+  ["4122","Double",""],
+  ["4123","Double","4125"],
+  ["4124","Double",""],
+  ["4125","Double","4123"],
+  ["4129","Double",""],
+  ["4130","Double","4131"],
+  ["4131","Double","4130"],
+  ["4132","Double",""],
+  ["4133","Double",""],
+  ["4134","Double",""],
+  ["4135","Double",""],
+  ["4136","Double",""],
+  ["4137","Double",""],
+  ["4138","Double","4139"],
+  ["4139","Double","4138"],
+  ["4140","Double",""],
+  ["5081","King","5083"],
+  ["5083","Double","5081"],
+  ["5099","King","5101"],
+  ["5101","Double","5099"],
+  ["5103","King","5105"],
+  ["5105","Double","5103"],
+  ["5123","Double","5125"],
+  ["5125","King","5123"],
+  ["5130","Double","5131"],
+  ["5131","King","5130"],
+  ["5138","Double","5139"],
+  ["5139","King","5138"],
+];
+if(typeof module!=="undefined")module.exports=hotelRooms;
+</script>
+<script>"use strict";
 const RS=(()=>{
 const king="King bed with pullout couch", queens="Two queen beds";
 const familyBeds=[king,queens], sharedBeds=[queens];
@@ -29,9 +334,11 @@ const roomRules=[
  [10,"Family room","King with a pullout couch or two queen beds. Five guests share the available bedding.",familyBeds]
 ];
 const setups={[king]:[2,5],[queens]:[2,5]};
-const rooms=[1,2].flatMap(floor=>Array.from({length:12},(_,i)=>({
- id:String(floor*100+i+1),floor,access:floor===1,bed:i===0||i%2===1?king:queens,beds:2,cap:5
-})));
+const hotelInventory=typeof hotelRooms!=="undefined"?hotelRooms:require("./hotel.js");
+const rooms=hotelInventory.map(([id,type,connection])=>({
+ id,type,connection,floor:Number(id[0]),access:type.includes("Handicap"),
+ bed:type.includes("King")?king:queens,beds:2,cap:5
+}));
 // The plotted identifiers come from the prior year's plan. A blank cell is an aisle.
 const tableRows=[
  [0,57,51,45,0,0,0,24,18,12,6],
@@ -246,10 +553,9 @@ function allocateRooms(s,d){
  }
  return result;
 }
-const connectingPairs=[["103","110"],["203","210"],["102","104"],["105","107"]];
 function isConnectingPair(first,second){
  const a=rooms.find(r=>r.id===first),b=rooms.find(r=>r.id===second);
- return Boolean(a&&b&&a.id!==b.id&&a.floor===b.floor&&connectingPairs.some(pair=>pair.includes(a.id)&&pair.includes(b.id)));
+ return Boolean(a&&b&&a.id!==b.id&&a.floor===b.floor&&a.connection===b.id&&b.connection===a.id);
 }
 function pairStatus(s,o){
  if(!o?.pairVerified||o.cancelled||o.status!=="Confirmed")return "";
@@ -676,7 +982,7 @@ if(typeof module!=="undefined")module.exports=runChecks;
 </script>
 <script>"use strict";
 const decisions=[
- ["Room occupancy","Confirm that infants count in the five person maximum, the permitted sleeping arrangements and which rooms connect. Supply room inventory and regular room rates."],
+ ["Room occupancy","Infants count toward the standard five. Staff must confirm whether the hotel ever permits five plus an infant and both a cot and crib together before approving an exception. Confirm room rates, bedding details and actual availability."],
  ["Dining and high chairs","Confirm whether a high chair replaces a seat and how a child without a main dining entitlement joins the table."],
  ["Table assignments","Approve this year’s layout, capacities, restrictions and rabbi assignments. The preview uses fictional availability."],
  ["Pricing and cancellation","Approve outstanding adult, student and room rates, discounts, the cancellation cutoff time and time zone, the charges subject to the fee and partial cancellations."],
@@ -708,7 +1014,7 @@ const acceptance=[
 ["Migration, cutover and rollback","Review the launch evidence still required.","Migration, live merchant test, backup, rollback and Benzion’s approval."]];
 function rulesPage(){
  return bar()+`<div class="wrap page">${crumbs("Rules for review")}${titled("Registration rules for review","December 15 preview · "+displayDate(s.cfg.event))}<div class="actions noPrint">${btn("Print rules and corrections","print","primary")}<a class="btn" href="#staff">Open staff demo</a></div>${errorbox()}
- <section class="panel"><h2>Guests and rooms</h2><p>Start with the guests and their ages on the event date. The form checks the ten arrangements and offers eligible rooms. One adult may share with up to three children. Two adults with three children may share an eligible room after accepting the bedding. Infants count toward five in this preview.</p>
+ <section class="panel"><h2>Guests and rooms</h2><p>Start with the guests and their ages on the event date. The form checks the ten arrangements and offers eligible rooms. One adult may share with up to three children. Two adults with three children may share an eligible room after accepting the bedding. Chani confirmed that infants count toward the standard limit of five.</p>
  <p>Choose a king with a pullout couch or two queen beds when available and permitted. Each room can have one cot for ${money(s.cfg.cot)} or one crib for ${money(s.cfg.crib)}. Some shared arrangements require a cot. A family can choose a second room at the regular room rate. Connecting rooms are a request, subject to availability, with no extra connecting fee.</p>
  <p>Students ages 18 to 24 need validated student identification for student pricing. Eligible room arrangements and guest roles determine third adult pricing.</p></section>
  <section class="panel"><h2>Dining, tickets and travel</h2><p>Ages 0 to 2 pay ${money(s.cfg.infant)} and ages 3 to 4 pay ${money(s.cfg.small)}. Both include babysitting and exclude a main dining seat. Ages 5 to 11 receive free day camp and choose Main Dining for ${money(s.cfg.childMain)} with one seat or Children’s Dining for ${money(s.cfg.childDining)} without a main dining seat. Child rates end at 12.</p><p>Roundtrip bus transportation costs ${money(s.cfg.bus)} per rider. Each rider chooses Brighton Beach, Crown Heights, Kensington or Queens. All discounts exclude bus charges and donations.</p>
@@ -744,9 +1050,9 @@ function inventoryPanel(){
   return `<tr><td>${esc(t.id)}${t.name===t.id?"":" · "+esc(t.name)}</td><td>${esc(t.affiliation||"Any")}</td><td>${open} / ${t.capacity}</td><td>${values.filter(x=>["Held","Partner hold"].includes(x)).length}</td><td>${values.filter(x=>x==="Blocked").length}</td><td>${values.filter(x=>x==="Confirmed").length}</td><td>${t.restricted?"Restricted":!t.highChair?"Unavailable":esc(inv.chairs[t.id]||"Available")}</td><td>${btn("Edit","editTable","quiet",t.id)}</td></tr>`;
  }).join("");
  return `<section class="panel stack"><h2>Dining inventory</h2><p>Sample capacities and editable positions. The hotel plan, approved seat counts and rabbi assignments must be confirmed before live registration.</p>${settings}<div class="tablewrap"><table><tr><th>Table</th><th>Affiliation</th><th>Open / capacity</th><th>Held</th><th>Blocked</th><th>Confirmed</th><th>High chair</th><th>Settings</th></tr>${rows}</table></div><div class="grid">${staffSelect("Table","blockTable",current.id,all.map(t=>t.id))}${staffSelect("Seat or table","blockSeat","all",[["all","Entire table"],...Array.from({length:Math.max(...all.map(t=>t.capacity))},(_,i)=>[i+1,"Seat "+(i+1)])])}</div><div class="actions">${btn("Hold for partner","hold")}${btn("Block","block")}${btn("Release","release")}</div></section>
-<section class="panel"><h2>Sample rooms</h2><p class="hint">Sample connecting pairs include 103 with 110 and 203 with 210. Bed counts and capacity are fictional.</p><div class="tablewrap"><table><tr><th>Room</th><th>Floor</th><th>Bedding</th><th>Beds</th><th>Capacity</th><th>Status</th></tr>${RS.rooms.map(r=>`<tr><td>${r.id}</td><td>${r.floor}</td><td>${r.bed}</td><td>${r.beds??"Unverified"}</td><td>${r.cap}</td><td>${inv.used[r.id]?"Allocated":r.beds?"Available":"Staff review"}</td></tr>`).join("")}</table></div></section>`;}
+<section class="panel"><h2>Hotel room list</h2><p>300 rooms on floors 2 through 5, with 64 connecting pairs. Floor follows the first digit of the room number. Availability is simulated. Hotel types do not verify specific bed sizes, pullouts or room capacity.</p><div class="tablewrap"><table><tr><th>Room</th><th>Floor</th><th>Hotel type</th><th>Connects to</th><th>Demo status</th></tr>${RS.rooms.map(r=>`<tr><td>${r.id}</td><td>${r.floor}</td><td>${esc(r.type)}</td><td>${r.connection||"—"}</td><td>${inv.used[r.id]?"Allocated":"Available in demo"}</td></tr>`).join("")}</table></div></section>`;}
 function configPanel(){let c=s.cfg;return `<section class="panel stack"><h2>Demo event settings</h2><div class="grid">${staffSelect("Registration status","eventStatus",c.status,["Not yet open","Open","Sold out","Closed"])}${note("Age reference date (YYYY-MM-DD)","eventDate",c.event)}${note("Minimum lead age","minimum",c.minimum)}${note("Adult ticket label","adultName",c.adultName)}${note("Adult ticket in USD","adultCost",c.adult/100)}${note("Sample regular room price in USD","roomRate",c.roomRate/100)}${note("Reminder interval in minutes (zero to test now)","reminderMinutes",c.reminderMinutes??1440)}${note("Early booking deadline (YYYY-MM-DD)","earlyEnd",c.earlyEnd)}${note("Early booking percent","earlyPercent",c.earlyPercent)}${note("Hold duration in minutes","holdMinutes",c.holdMinutes)}${staffSelect("Fictional tablemate names","tableNames",c.names?"On":"Off",["Off","On"])}</div>${btn("Save event settings","config","primary")}</section><section class="panel stack"><h2>Demo coupons</h2><p>Example only · USD. GIFT100 covers eligible charges. Bus charges and donations remain payable.</p>${Object.entries(c.coupons).map(([code,r])=>`<div class="line"><b>${esc(code)}</b><span>${r.type==="fixed"?money(r.value):r.value+"%"} · limit ${r.limit}</span></div>`).join("")}<div class="grid">${note("Coupon code","couponCode")}${staffSelect("Reduction type","couponType","fixed",["fixed","percent"])}${note("Amount or percentage","couponAmount")}${note("Redemption limit","couponLimit","1")}</div>${btn("Save coupon","couponSave")}</section>`;}
-function queuePanel(){let a=Object.values(s.orders).filter(o=>RS.issues(o,s).length),ds=Object.values(s.drafts).filter(d=>d.seatingHelp&&!s.orders[d.id]);return `<section class="panel"><h2>Review queue</h2>${a.map(o=>`<div class="listrow"><b>${esc(o.id)}</b> · ${esc(RS.issues(o,s).join(", "))} ${btn("Inspect","inspect","quiet",o.id)}</div>`).join("")}${ds.map(d=>`<p>${esc(d.id)} · Seating assistance requested ${btn("Resume booking","staffResume","quiet",d.id)}</p>`).join("")}${s.help.map(h=>`<p>${esc(h.name)} · Registration assistance requested</p>`).join("")}${!a.length&&!ds.length&&!s.help.length?"<p>No open requests.</p>":""}</section>`;}
+function queuePanel(){let a=Object.values(s.orders).filter(o=>RS.issues(o,s).length),ds=Object.values(s.drafts).filter(d=>(d.seatingHelp||d.occupancyHelp)&&!s.orders[d.id]);return `<section class="panel"><h2>Review queue</h2>${a.map(o=>`<div class="listrow"><b>${esc(o.id)}</b> · ${esc(RS.issues(o,s).join(", "))} ${btn("Inspect","inspect","quiet",o.id)}</div>`).join("")}${ds.map(d=>`<p>${esc(d.id)} · ${d.occupancyHelp?"Room occupancy review requested. ":""}${d.seatingHelp?"Seating assistance requested.":""} ${btn("Resume booking","staffResume","quiet",d.id)}</p>`).join("")}${s.help.map(h=>`<p>${esc(h.name)} · Registration assistance requested</p>`).join("")}${!a.length&&!ds.length&&!s.help.length?"<p>No open requests.</p>":""}</section>`;}
 function testPanel(){return `<section class="panel stack"><h2>Acceptance checks</h2><p>December 17, 2026 is the team test target. Live registration is closed. Opening depends on the acceptance checks, merchant verification, approved inventory and Benzion’s signoff.</p><p class="hint">The automatic checks below use fresh fictional data and leave your bookings intact. Manual scenarios need a reviewer’s observations before they can pass.</p>${btn("Run demo checks","qa","primary")}<div id="qaResults" aria-live="polite"></div>${acceptance.map(([t,tryIt,live],i)=>`<details><summary>AT${String(i+1).padStart(2,"0")} · ${t}</summary><p><b>Review:</b> ${tryIt}</p><p><b>Outstanding:</b> ${live}</p><div class="hint">${i>=22?"Production only":"Manual verification pending on intended devices"}</div></details>`).join("")}</section>`;}
 function reports(){let os=Object.values(s.orders),confirmed=os.filter(o=>o.status==="Confirmed"&&!o.cancelled);return `<section class="panel stack"><h2>Booking and guest exports</h2><p>Example only · USD. ${confirmed.length} active confirmed bookings · ${confirmed.reduce((n,o)=>n+o.d.guests.length,0)} confirmed guests.</p><p>Recorded receipts ${money(os.reduce((n,o)=>n+(o.paid||0),0))} · paid adjustments ${money(os.reduce((n,o)=>n+(o.adjustment||0),0))} · refunds ${money(os.reduce((n,o)=>n+(o.refund||0),0))}.</p><p class="hint">The booking file includes one row per order. The guest file includes each family member. Monetary order totals appear once per booking in both files.</p><div class="actions">${btn("Download bookings CSV","export","","bookings")}${btn("Download guest CSV","export","","guests")}</div></section>`;}
 function staffPage(){let content={"Bookings":bookingsPanel,"Inventory":inventoryPanel,"Review queue":queuePanel,"Settings":configPanel,"Exports":reports,"Test plan":testPanel};return bar()+`<div class="wrap page">${crumbs("Staff demo")}${titled("Staff demo","Manage the fictional bookings saved in this browser.")}<div class="tabs">${Object.keys(content).map(t=>btn(t,"staffTab",section===t?"active":"",t)).join("")}</div>${errorbox()}${content[section]()}</div>`;}
@@ -833,7 +1139,7 @@ const ck=(label,name,val)=>`<label class="check"><input type="checkbox" data-fie
 const area=(label,name,val)=>`<label class="field">${esc(label)}<textarea data-field="${esc(name)}" maxlength="800">${esc(val)}</textarea></label>`;
 const note=(label,name,val="")=>`<label class="field">${esc(label)}<input id="${name}" value="${esc(val)}" maxlength="120"></label>`;
 const errorbox=()=>`<div id="error" class="error" role="alert" tabindex="-1">${esc(err||storageTrouble)}</div>`;
-const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>December 15 review copy.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
+const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Hotel inventory review · Version 4.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
 const crumbs=t=>`<div class="breadcrumbs"><a href="#welcome">Registration</a> &nbsp;/&nbsp; ${esc(t)}</div>`;
 const titled=(title,sub="")=>`<div class="titlebar"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:""}</div>`;
 function displayDate(iso){return new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
@@ -855,7 +1161,7 @@ function familySummary(x,staff=false){
 function familyFields(){
  const count=RS.roomCount(d),list=RS.plans(d,s.cfg),minCount=Math.ceil(d.guests.length/5),maxCount=Math.max(minCount,d.guests.filter(g=>g.role!=="Child"&&RS.age(g.dob,s.cfg.event)>=18).length);
  const rate=s.cfg.roomRate??0;
- let html=`<h3>Rooms for your household</h3><p>Up to five people can share an eligible room. For this preview, infants count toward five. We are confirming that rule with the hotel.</p>`;
+ let html=`<h3>Rooms for your household</h3><p>Up to five people can share an eligible room. Infants count toward five. A crib does not add a guest place.</p>`;
  html+=`<p>Regular sample room charge: ${money(rate)} per room. A second room adds ${money(rate)} before bedding extras. The actual room rate awaits approval.</p>`;
  if(d.guests.length>1)html+=sel("Number of rooms","roomCount",count,Array.from({length:Math.max(2,maxCount)-minCount+1},(_,i)=>[minCount+i,(minCount+i)+(minCount+i===1?" room":" rooms")]));
  if(count>1){
@@ -877,6 +1183,7 @@ function familyFields(){
   html+="</div>";
  }
  if(list.some(RS.sharing))html+=ck("Our family accepts the sleeping arrangements shown for five guests","shareOK",d.accepted===RS.signature(d));
+ if(d.guests.length>5)html+=d.occupancyHelp?"<p>Room capacity question saved for staff review.</p>":btn("Ask staff about room capacity","occupancyHelp");
  return html+'<p>Suites: <a href="https://russianshabbaton.com/contact-us/" target="_blank" rel="noopener">Contact us for more information</a>.</p>';
 }
 function room(){
@@ -888,7 +1195,7 @@ function room(){
   const chair=ck("Request a high chair",`g.${i}.chair`,g.chair);
   return `<div class="listrow"><h4>${esc(g.name||"Guest "+(i+1))}</h4><p>${esc(row.inclusion)} · ${row.hasRate?money(row.base):"Price pending"}</p><div class="grid">${dining}${contribution}${sel("Roundtrip bus · "+money(s.cfg.bus)+" per rider",`g.${i}.bus`,g.bus,RS.bus)}${chair}</div>${g.chair?"<p class='hint'>Check high chair availability when choosing a table. Staff will confirm placement and any seat requirements.</p>":""}</div>`;
  }).join("");
- return `<section class="panel stack">${familyFields()}<div class="grid">${sel("Floor preference","floor",d.floor,["Any","1","2"])}${ck("Request an accessible room","accessible",d.accessible)}</div>${area("Roommate, floor or accessibility notes (optional)","requests",d.requests)}</section><section class="panel"><h3>Dining and extras</h3>${extras}</section>`;
+ return `<section class="panel stack">${familyFields()}<div class="grid">${sel("Floor preference","floor",d.floor,["Any",...new Set(RS.rooms.map(r=>String(r.floor)))])}${ck("Request an accessible room","accessible",d.accessible)}</div>${area("Roommate, floor or accessibility notes (optional)","requests",d.requests)}</section><section class="panel"><h3>Dining and extras</h3>${extras}</section>`;
 }
 function seat(){
  const eligible=RS.seatGuests(d,s.cfg),chairs=d.guests.filter(g=>g.chair).length;
@@ -1035,6 +1342,7 @@ case "add":d.accepted="";d.guests.push(RS.guest("Child"));break;
 case "remove":d.accepted="";d.guests.splice(+v,1);normalizeRoom();normalizeSeats();break;
 case "up":[d.guests[+v-1],d.guests[+v]]=[d.guests[+v],d.guests[+v-1]];normalizeRoom();normalizeSeats();break;
 case "view":mapView=v;render();return;
+case "occupancyHelp":d.occupancyHelp=true;toast("Room capacity question saved for staff review.");break;
 case "seatHelp":d.seatingHelp=true;toast("Saved to the staff review queue.");break;
 case "table":case "seat":case "splitSeats":{
  await lock(()=>{
