@@ -616,13 +616,13 @@ const rateDefaults={infant:3000,small:6000,childMain:40000,childDining:20000,bus
 const packageRates=Object.freeze({couple:79000,singleParent:85000,privateRoom:95000,studentDouble:65000,
  studentTriple:60000,singleDouble:79000,singleTriple:72000,olderChild:53000,childRoom:40000});
 const packageKeys=[null,"couple","couple","singleParent","privateRoom","studentDouble","studentTriple","singleDouble","singleTriple","couple"];
-const packageLabels={couple:"Adult sharing a family room",singleParent:"Adult sharing with children",privateRoom:"Private room",
+const packageLabels={couple:"Shared room rate",singleParent:"Adult sharing with children",privateRoom:"Private room",
  studentDouble:"Student sharing with one student",studentTriple:"Student sharing with two students",singleDouble:"Single adult sharing with one adult",
  singleTriple:"Single adult sharing with two adults",olderChild:"Older child sharing with two adults",
- pendingFamily:"One room family rate pending",pendingDining:"Child dining rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
+ pendingDining:"Child dining rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
 function upgradeRates(config){
  if((config.rateRevision??0)<3)Object.assign(config,rateDefaults);
- config.rateRevision=4;
+ config.rateRevision=5;
  return config;
 }
 function dining(g,c){
@@ -651,7 +651,7 @@ function cancellationPreview(event,on,amount=0){
 const idSeat=(table,seat)=>`${table}·${seat}`;
 const cents=n=>Number.isFinite(+n)?Math.max(0,Math.round(+n*100)):0;
 const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n/100);
-function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:4,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
+function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:5,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
 function guest(role="Adult"){return {id:uid(),name:"",dob:"",role,aff:"",group:"",bus:"No bus",meal:"",chair:false,tier:"Subsidized",student:"Pending",email:""};}
 function draft(sample=false){
 let d={id:"RS-"+uid(),rev:0,step:0,guests:[guest()],contact:"",otherPayer:false,payer:"",payerEmail:"",choice:0,bed:"",floor:"Any",accessible:false,requests:"",roomCount:1,extra0:"None",connecting:false,linked:"",table:"",seats:[],donation:0,coupon:"",provider:"Stripe",outcome:"Success",seatingHelp:false};
@@ -693,7 +693,8 @@ function plans(d,c={event:"2027-03-26"}){
  const rooms=Array.from({length:count},(_,i)=>{
   const guests=count===1?d.guests:d.guests.filter((g,j)=>Number(g.side??j%count)===i);
   const choice=choices({guests},c)[0]||0;
-  return {guests,choice,bed:count===1?d.bed:d["setup"+i]||"",extra:d["extra"+i]??"None"};
+  const parentTeenPair=choice===3&&guests.length===2&&guests.some(g=>g.role==="Child"&&age(g.dob,c.event)>=12);
+  return {guests,choice,parentTeenPair,bed:count===1?d.bed:d["setup"+i]||"",extra:d["extra"+i]??"None"};
  });
  if(count===2&&familyRoomEligible(d,c)){
   const parents=rooms.find(p=>p.guests.length===2&&p.guests.every(g=>g.role!=="Child"));
@@ -718,10 +719,10 @@ function extraCost(p,c){
  return 0;
 }
 function extrasFor(p){
- if(p.familyRole)return ["None","Cot","Crib"];
+ if(p.familyRole||p.parentTeenPair||p.choice===10)return ["None","Cot","Crib"];
  if([6,8,9].includes(p.choice))return ["Cot"];
  if(p.choice===3&&p.bed===queens)return ["Cot","Crib","Cot and crib"];
- if(p.choice===3||p.choice===10||(p.choice===2&&p.bed===queens))return ["Cot","Crib"];
+ if(p.choice===3||(p.choice===2&&p.bed===queens))return ["Cot","Crib"];
  return ["None"];
 }
 function roomOptions(p){return roomRules[p.choice-1]?.[3]||[];}
@@ -785,14 +786,14 @@ function pairFor(s,d,separate=false){
 }
 function ticketKey(g,plan,years){
  if(years===null||!plan?.choice)return "pendingRoom";
+ if(plan.parentTeenPair)return "couple";
  if(g.role==="Child"){
   if(years<3)return "infant";
   if(years<5)return "small";
   if(years<12)return g.meal==="Main dining"?"childMain":g.meal==="Children’s dining"?"childDining":"chooseDining";
   return plan.choice===9?"olderChild":"pendingDining";
  }
- if(plan.familyRole==="parents")return "couple";
- if(plan.choice===10)return "pendingFamily";
+ if(plan.choice===10)return "couple";
  return packageKeys[plan.choice]||"pendingRoom";
 }
 function price(d,c){
@@ -806,8 +807,7 @@ function price(d,c){
   const rate=packageRates[key]??c[key];
   const hasRate=Number.isInteger(rate)&&rate>=0;
   if(!hasRate){
-   if(key==="pendingFamily")pending.add("The one room rate for this family is awaiting confirmation. The two room family offer has published rates.");
-   else if(key==="pendingDining")pending.add("The dining rate for children aged 12 to 17 in this arrangement is awaiting confirmation.");
+   if(key==="pendingDining")pending.add("The dining rate for children aged 12 to 17 in this arrangement is awaiting confirmation.");
    else if(key==="chooseDining")pending.add("Choose a dining program for "+(g.name||"this child")+".");
    else pending.add("Complete the guest and room details to get a confirmed rate.");
   }
@@ -911,7 +911,7 @@ function resumeBooking(s,token,now=Date.now()){
 function upgradePreview(s){
  s.reminders||={};
  s.cfg.reminderMinutes??=1440;
- const ratesChanged=s.cfg.rateRevision!==4;
+ const ratesChanged=s.cfg.rateRevision!==5;
  upgradeRates(s.cfg);
  for(const d of Object.values(s.drafts)){
   if(paymentLocked(s.orders[d.id]))continue;
@@ -1168,10 +1168,18 @@ function runChecks() {
     const {s,d}=tariffFamily(true);const b=RS.price(d,s.cfg);
     return [b.total,b.roomBase,b.rooms[0].base,b.rooms[1].base,RS.checkout(s,d).paid===247000];
   });
-  check("One room family can be previewed and cannot pay the pending rate even with a full coupon", true, () => {
-    const {s,d}=tariffFamily();d.coupon="GIFT100";
-    return RS.price(d,s.cfg).pending.length===1&&rejected(()=>RS.checkout(s,d))&&!s.orders[d.id];
+  check("Two parents sharing with younger children pay for dining and optional bedding", [207000,213500], () => {
+    const {s,d}=tariffFamily();d.extra0="None";const before=RS.price(d,s.cfg).total;
+    d.extra0="Cot";d.accepted=RS.signature(d);return [before,RS.checkout(s,d).paid];
   });
+  for(const years of [12,14,17]){
+    check("Parent with one teen aged "+years+" pays two shared rates including main dining", [79000,79000,2,158000,"Confirmed"], () => {
+      const {s,d}=fixture();d.guests.splice(1,1);d.guests[1].dob=(2027-years)+"-03-26";
+      d.guests.forEach(g=>g.bus="No bus");d.coupon="";d.extra0="None";d.choice=3;
+      RS.assignTable(s,d,firstTable);const order=RS.checkout(s,d);
+      return [...order.bill.per.map(row=>row.base),d.seats.length,order.paid,order.status];
+    });
+  }
   check("Unpriced teenage dining prevents payment in both applicable family configurations", [true,true], () => {
     const {s,d}=tariffFamily(true);d.guests[4].dob="2012-01-01";
     const blocked=()=>RS.price(d,s.cfg).pending.some(reason=>reason.includes("12 to 17"))&&rejected(()=>RS.checkout(s,d));
@@ -1181,7 +1189,7 @@ function runChecks() {
   check("Existing unpaid drafts keep their seats and must acknowledge the new rate schedule", true, () => {
     const {s,d}=fixture();d.previewRevision=3;d.reviewAccepted=true;s.cfg.rateRevision=3;s.drafts[d.id]=d;
     const seats=d.seats.join("|");RS.upgradePreview(s);
-    return s.cfg.rateRevision===4&&d.reviewUpdatedRules===true&&!d.reviewAccepted&&d.seats.join("|")===seats&&rejected(()=>RS.checkout(s,d));
+    return s.cfg.rateRevision===5&&d.reviewUpdatedRules===true&&!d.reviewAccepted&&d.seats.join("|")===seats&&rejected(()=>RS.checkout(s,d));
   });
   check("Separate payer and all guests survive CSV export", true, () => {
     const {s,d}=fixture(); Object.assign(d,{otherPayer:true,payer:"Лев Розен",payerEmail:"lev@example.test"});
@@ -1268,7 +1276,7 @@ if(typeof module!=="undefined")module.exports=runChecks;
 const decisions=[
  ["Room inventory","Reserve the entire second floor and every suite, Junior room and Executive room for staff. Check final guest inventory and numbered floor diagrams with the hotel. Decide whether guests can reserve a specific room or request one for staff to assign."],
  ["Room occupancy","Infants count toward the standard five. The cot and crib option for one adult with up to three children in a room with two double beds does not change this limit. The hotel still needs to confirm whether any room permits five people plus one infant."],
- ["Unconfirmed prices","Confirm the one room price for the family arrangement with up to three children and the dining fee for ages 12 to 17 where the rate sheet gives no amount. The separate $530 rate applies to the published older child arrangement."],
+ ["Unconfirmed prices","Confirm the teen charge in the separate children’s room and any larger group for which no teen rate is specified. The separate $530 rate applies to the published older child arrangement."],
  ["Seating","Confirm which tables seat twelve, the groups for unnamed tables, whether to add table 6 and whether a high chair replaces a regular seat. Review final group allocations and restrictions."],
  ["Discounts and cancellations","Confirm real coupon codes and eligibility, the cancellation cutoff time and time zone, which charges are subject to the fee, and how to handle partial cancellations."],
  ["Opening registration","Agree when to release exact room numbers and send confirmation emails. Confirm reminder timing, and identify the payment and inventory owners for live verification and team testing."]];
@@ -1299,21 +1307,22 @@ const acceptance=[
 ["Migration, cutover and rollback","Review the launch evidence still required.","Migration, live merchant test, backup, rollback and Benzion’s approval."]];
 function rulesPage(){
  const rates=RS.packageRates;
- return bar()+`<div class="wrap page">${crumbs("Rules for review")}${titled("Registration rules for review","December 21 preview · "+displayDate(s.cfg.event))}<div class="actions noPrint">${btn("Print rules and corrections","print","primary")}<a class="btn" href="#staff">Open staff demo</a></div>${errorbox()}
+ return bar()+`<div class="wrap page">${crumbs("Rules for review")}${titled("Registration rules for review","December 22 preview · "+displayDate(s.cfg.event))}<div class="actions noPrint">${btn("Print rules and corrections","print","primary")}<a class="btn" href="#staff">Open staff demo</a></div>${errorbox()}
  <section class="panel stack"><h2>Guests and rooms</h2>
  <p>Enter each guest and their age on the first day of the event. The form offers room arrangements that fit the party. Infants count toward the five person room limit. A five person family must acknowledge the sleeping arrangements.</p>
  <h3>Room and guest prices</h3>
  <div class="tablewrap"><table><thead><tr><th scope="col">Guests sharing</th><th scope="col">Price in USD</th></tr></thead><tbody>
  <tr><td>Two adults as a couple</td><td>${money(rates.couple)} each, ${money(2*rates.couple)} total.</td></tr>
  <tr><td>Couple with one child ages 0 to 11</td><td>${money(2*rates.couple)} plus the child’s age and dining charge below.</td></tr>
- <tr><td>One adult with up to three children ages 0 to 17</td><td>${money(rates.singleParent)} for the adult, plus each child’s dining charge. Dining for ages 12 to 17 in this arrangement awaits confirmation.</td></tr>
+ <tr><td>One parent sharing with one teen ages 12 to 17</td><td>${money(rates.couple)} per person, ${money(2*rates.couple)} total including main dining for both.</td></tr>
+ <tr><td>One adult with up to three younger children</td><td>${money(rates.singleParent)} for the adult, plus each child’s dining charge. For a teen sharing with a parent and additional children, the teen charge awaits confirmation.</td></tr>
  <tr><td>One adult in a private king room</td><td>${money(rates.privateRoom)}.</td></tr>
  <tr><td>Two students ages 18 to 24</td><td>${money(rates.studentDouble)} each, ${money(2*rates.studentDouble)} total. Validated student IDs required.</td></tr>
  <tr><td>Three students ages 18 to 24</td><td>${money(rates.studentTriple)} each, ${money(3*rates.studentTriple)} total with two double beds and a cot. Validated student IDs required.</td></tr>
  <tr><td>Two single adults</td><td>${money(rates.singleDouble)} each, ${money(2*rates.singleDouble)} total.</td></tr>
  <tr><td>Three single adults</td><td>${money(rates.singleTriple)} each, ${money(3*rates.singleTriple)} total including the cot.</td></tr>
  <tr><td>Couple with one child age 12 or older</td><td>${money(rates.couple)} for each adult and ${money(rates.olderChild)} for the child, or ${money(2*rates.couple+rates.olderChild)} plus the required cot.</td></tr>
- <tr><td>Couple with up to three children ages 0 to 17</td><td>The family price for one room awaits confirmation. With one room for the parents and one for the children, the price is ${money(2*rates.couple)} for the parents plus a flat ${money(rates.childRoom)} for the children’s room, for a total of ${money(2*rates.couple+rates.childRoom)} plus each child’s dining charge.</td></tr>
+ <tr><td>Couple with up to three children ages 0 to 17</td><td>In one room, pay ${money(rates.couple)} per parent, plus each younger child’s age and dining charge and any requested cot. With one room for the parents and one for the children, the price is ${money(2*rates.couple)} for the parents plus a flat ${money(rates.childRoom)} for the children’s room, for a total of ${money(2*rates.couple+rates.childRoom)} plus each child’s dining charge.</td></tr>
  </tbody></table></div>
  <p>For one adult with up to three children, a room with two double beds allows a cot, a crib or both. A king room with a pullout allows one cot or one crib. A separate cot costs ${money(s.cfg.cot)} and a crib costs ${money(s.cfg.crib)} when offered. Connecting rooms can be requested at no extra connecting fee, subject to availability.</p></section>
  <section class="panel"><h2>Dining, tickets and travel</h2><p>Ages 0 to 2 pay ${money(s.cfg.infant)} and ages 3 to 4 pay ${money(s.cfg.small)}. Both include free babysitting and exclude a main dining seat. Ages 5 to 11 receive free day camp and choose Main Dining for ${money(s.cfg.childMain)} with one seat or Children’s Dining for ${money(s.cfg.childDining)} without a main dining seat.</p><p>Roundtrip bus transportation costs ${money(s.cfg.bus)} per rider. Each rider chooses Brighton Beach, Crown Heights, Kensington or Queens. Discounts exclude bus charges and donations.</p>
@@ -1369,7 +1378,7 @@ function inventoryPanel(){
  }).join("");
  return `<section class="panel stack"><h2>Dining inventory</h2><p>The chart follows Chani’s table layout. The demo starts with ten seats per table pending confirmation of any twelve seat tables. Tables without a position are unavailable for new seating.</p>${rename}${settings}<div class="tablewrap"><table><tr><th>Table</th><th>Affiliation</th><th>Open / capacity</th><th>Held</th><th>Blocked</th><th>Confirmed</th><th>High chair</th><th>Settings</th></tr>${rows}</table></div><div class="grid">${staffSelect("Table","blockTable",current.id,all.map(t=>[t.id,tableTitle(t)]))}${staffSelect("Seat or table","blockSeat","all",[["all","Entire table"],...Array.from({length:Math.max(...all.map(t=>t.capacity))},(_,i)=>[i+1,"Seat "+(i+1)])])}</div><div class="actions">${btn("Hold for partner","hold")}${btn("Block","block")}${btn("Release","release")}</div></section>
 <section class="panel"><h2>Hotel room list</h2><p>300 rooms on floors 2 through 5, with 64 connecting pairs. Chani confirmed the first digit identifies floors 2, 3 and 4. Floor 5 is inferred from the room number. Availability is simulated. Hotel types do not verify specific bed sizes, pullouts or room capacity.</p><div class="tablewrap"><table><tr><th>Room</th><th>Floor</th><th>Hotel type</th><th>Connects to</th><th>Demo status</th></tr>${RS.rooms.map(r=>`<tr><td>${r.id}</td><td>${r.floor}</td><td>${esc(r.type)}</td><td>${r.connection||"—"}</td><td>${r.restriction|| (inv.used[r.id]?"Allocated":"Available in demo")}</td></tr>`).join("")}</table></div></section>`;}
-function configPanel(){let c=s.cfg;return `<section class="panel stack"><h2>Demo event settings</h2><p>Accommodation prices follow Chani’s December 21 <a href="#rules">room and guest price list</a>.</p><div class="grid">${staffSelect("Registration status","eventStatus",c.status,["Not yet open","Open","Sold out","Closed"])}${note("Age reference date (YYYY-MM-DD)","eventDate",c.event)}${note("Minimum lead age","minimum",c.minimum)}${note("Reminder interval in minutes (zero to test now)","reminderMinutes",c.reminderMinutes??1440)}${note("Early booking deadline (YYYY-MM-DD)","earlyEnd",c.earlyEnd)}${note("Early booking percent","earlyPercent",c.earlyPercent)}${note("Hold duration in minutes","holdMinutes",c.holdMinutes)}${staffSelect("Fictional tablemate names","tableNames",c.names?"On":"Off",["Off","On"])}</div>${btn("Save event settings","config","primary")}</section><section class="panel stack"><h2>Demo coupons</h2><p>Example only · USD. GIFT100 covers eligible charges. Bus charges and donations remain payable.</p>${Object.entries(c.coupons).map(([code,r])=>`<div class="line"><b>${esc(code)}</b><span>${r.type==="fixed"?money(r.value):r.value+"%"} · limit ${r.limit}</span></div>`).join("")}<div class="grid">${note("Coupon code","couponCode")}${staffSelect("Reduction type","couponType","fixed",["fixed","percent"])}${note("Amount or percentage","couponAmount")}${note("Redemption limit","couponLimit","1")}</div>${btn("Save coupon","couponSave")}</section>`;}
+function configPanel(){let c=s.cfg;return `<section class="panel stack"><h2>Demo event settings</h2><p>See the current <a href="#rules">room and guest price list</a>.</p><div class="grid">${staffSelect("Registration status","eventStatus",c.status,["Not yet open","Open","Sold out","Closed"])}${note("Age reference date (YYYY-MM-DD)","eventDate",c.event)}${note("Minimum lead age","minimum",c.minimum)}${note("Reminder interval in minutes (zero to test now)","reminderMinutes",c.reminderMinutes??1440)}${note("Early booking deadline (YYYY-MM-DD)","earlyEnd",c.earlyEnd)}${note("Early booking percent","earlyPercent",c.earlyPercent)}${note("Hold duration in minutes","holdMinutes",c.holdMinutes)}${staffSelect("Fictional tablemate names","tableNames",c.names?"On":"Off",["Off","On"])}</div>${btn("Save event settings","config","primary")}</section><section class="panel stack"><h2>Demo coupons</h2><p>Example only · USD. GIFT100 covers eligible charges. Bus charges and donations remain payable.</p>${Object.entries(c.coupons).map(([code,r])=>`<div class="line"><b>${esc(code)}</b><span>${r.type==="fixed"?money(r.value):r.value+"%"} · limit ${r.limit}</span></div>`).join("")}<div class="grid">${note("Coupon code","couponCode")}${staffSelect("Reduction type","couponType","fixed",["fixed","percent"])}${note("Amount or percentage","couponAmount")}${note("Redemption limit","couponLimit","1")}</div>${btn("Save coupon","couponSave")}</section>`;}
 function queuePanel(){let a=Object.values(s.orders).filter(o=>RS.issues(o,s).length),ds=Object.values(s.drafts).filter(d=>(d.seatingHelp||d.occupancyHelp)&&!s.orders[d.id]);return `<section class="panel"><h2>Review queue</h2>${a.map(o=>`<div class="listrow"><b>${esc(o.id)}</b> · ${esc(RS.issues(o,s).join(", "))} ${btn("Inspect","inspect","quiet",o.id)}</div>`).join("")}${ds.map(d=>`<p>${esc(d.id)} · ${d.occupancyHelp?"Room occupancy review requested. ":""}${d.seatingHelp?"Seating assistance requested.":""} ${btn("Resume booking","staffResume","quiet",d.id)}</p>`).join("")}${s.help.map(h=>`<p>${esc(h.name)} · Registration assistance requested</p>`).join("")}${!a.length&&!ds.length&&!s.help.length?"<p>No open requests.</p>":""}</section>`;}
 function testPanel(){return `<section class="panel stack"><h2>Acceptance checks</h2><p>Live registration is closed. The team is working toward opening before January 1, subject to acceptance testing, verified payments, shared inventory and Benzion’s approval.</p><p class="hint">The automatic checks below use fresh fictional data and leave your bookings intact. Manual scenarios need a reviewer’s observations before they can pass.</p>${btn("Run demo checks","qa","primary")}<div id="qaResults" aria-live="polite"></div>${acceptance.map(([t,tryIt,live],i)=>`<details><summary>AT${String(i+1).padStart(2,"0")} · ${t}</summary><p><b>Review:</b> ${tryIt}</p><p><b>Outstanding:</b> ${live}</p><div class="hint">${i>=22?"Production only":"Manual verification pending on intended devices"}</div></details>`).join("")}</section>`;}
 function reports(){let os=Object.values(s.orders),confirmed=os.filter(o=>o.status==="Confirmed"&&!o.cancelled);return `<section class="panel stack"><h2>Booking and guest exports</h2><p>Example only · USD. ${confirmed.length} active confirmed bookings · ${confirmed.reduce((n,o)=>n+o.d.guests.length,0)} confirmed guests.</p><p>Recorded receipts ${money(os.reduce((n,o)=>n+(o.paid||0),0))} · paid adjustments ${money(os.reduce((n,o)=>n+(o.adjustment||0),0))} · refunds ${money(os.reduce((n,o)=>n+(o.refund||0),0))}.</p><p class="hint">The booking file includes one row per order. The guest file includes each family member. Monetary order totals appear once per booking in both files.</p><div class="actions">${btn("Download bookings CSV","export","","bookings")}${btn("Download guest CSV","export","","guests")}</div></section>`;}
@@ -1524,7 +1533,7 @@ const ck=(label,name,val)=>`<label class="check"><input type="checkbox" data-fie
 const area=(label,name,val)=>`<label class="field">${esc(label)}<textarea data-field="${esc(name)}" maxlength="800">${esc(val)}</textarea></label>`;
 const note=(label,name,val="")=>`<label class="field">${esc(label)}<input id="${name}" value="${esc(val)}" maxlength="120"></label>`;
 const errorbox=()=>`<div id="error" class="error" role="alert" tabindex="-1">${esc(err||storageTrouble)}</div>`;
-const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 7.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
+const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 8.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
 const crumbs=t=>`<div class="breadcrumbs"><a href="#welcome">Registration</a> &nbsp;/&nbsp; ${esc(t)}</div>`;
 const titled=(title,sub="")=>`<div class="titlebar"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:""}</div>`;
 function displayDate(iso){return new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
@@ -1536,7 +1545,8 @@ function summary(){
  const needed=RS.seatGuests(d,s.cfg).length;
  const selected=d.seats.length;
  const table=[...new Set(d.seats.map(seat=>seat.split("·")[0]))].map(displayTable).join(", ");
- const accommodation=count>1?count+" rooms":d.choice?roomRules[d.choice-1]?.[1]:"";
+ const pairLabel="One parent with one teen";
+ const accommodation=count===1&&RS.plans(d,s.cfg)[0]?.parentTeenPair?pairLabel:count>1?count+" rooms":d.choice?roomRules[d.choice-1]?.[1]:"";
  return `<aside class="panel summary" aria-label="Booking summary"><div class="eyebrow">Your booking</div><h3>${esc(d.guests[0]?.name||"Guest summary")}</h3><p>${d.guests.length} ${d.guests.length===1?"guest":"guests"} · ${esc(d.id)}</p><hr><p><b>Rooms</b><br>${esc(accommodation||"To be selected")}${d.connecting?"<br>Connecting rooms requested":""}</p><p><b>Main dining</b><br>${needed} ${needed===1?"seat":"seats"} needed${selected?"<br>"+esc(table||"Seats selected")+" · "+selected+" selected":""}</p><hr><div class="line"><b>Booking total</b><b>${bill.pending?.length?"Price pending":money(bill.total)}</b></div><div class="hint">${bill.pending?.length?esc(bill.pending.join(" ")):"USD · Includes your selected extras"}</div></aside>`;
 }
 function guests(){return `<section class="panel"><h3>Household guests</h3><p class="hint">Enter each person as they should appear on the booking. Use sample contact information.</p>${d.guests.map((g,i)=>`<div class="stack">${i?"<hr>":""}<div class="bar"><b>${i?"Guest "+(i+1):"Lead guest"}</b>${i?`<div>${btn("Move up","up","quiet",i)}${btn("Remove","remove","quiet",i)}</div>`:""}</div><div class="grid">${field("Full name",`g.${i}.name`,g.name,"text",'maxlength="90"')}${field("Birth date (YYYY-MM-DD)",`g.${i}.dob`,g.dob,"text",'placeholder="YYYY-MM-DD" maxlength="10" inputmode="numeric" autocomplete="off" spellcheck="false"')}${sel("Household role",`g.${i}.role`,g.role,["Adult","Partner","Child","Single","Student"])}${sel("Group affiliation",`g.${i}.aff`,g.aff,[["","Choose a group"],...RS.aff])}${g.aff==="Other affiliation"?field("Affiliation name",`g.${i}.group`,g.group):""}${i?field("Individual email (optional)",`g.${i}.email`,g.email,"email"):field("Lead guest email","contact",d.contact,"email")}</div>${g.role==="Student"?`<div class="help">Demo student ID review: <b data-student-status="${i}">${esc(g.student)}</b>. Staff can validate a fictional student under Staff demo → Bookings. No document is needed.</div>`:""}</div>`).join("")}<hr>${btn("Add a guest","add")}</section>`;}
@@ -1565,7 +1575,7 @@ function familyFields(){
   if(!p.choice){html+='<p class="help">This group needs a different arrangement. One adult may share with up to three children. The separate children’s room is available to a family booking one room for both parents and another for their children. <a href="https://russianshabbaton.com/contact-us/" target="_blank" rel="noopener">Ask the registration team for help</a>.</p></div>';continue;}
   const eligible=RS.roomOptions(p).filter(bed=>RS.fittingRooms(s,d,{...p,bed}).length);
   if(!eligible.length){html+='<p>No eligible sample rooms are available with these preferences. Change the preferences below or contact the team.</p></div>';continue;}
-  const description=p.familyRole==="parents"?"Parents’ room":p.familyRole==="children"?"Children’s room":roomRules[p.choice-1][1];
+  const description=p.parentTeenPair?"One parent with one teen · $790 each, main dining included":p.familyRole==="parents"?"Parents’ room":p.familyRole==="children"?"Children’s room":roomRules[p.choice-1][1];
   html+=`<p>${esc(description)}</p>`;
   html+=sel("Base bedding",count===1?"bed":"setup"+i,p.bed,eligible.map(bed=>[bed,RS.bedLabel({...p,bed})]));
   const allowed=RS.extrasFor(p);
