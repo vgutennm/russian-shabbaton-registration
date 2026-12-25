@@ -612,6 +612,7 @@ const bus=["No bus","Queens","Kensington","Crown Heights","Brighton Beach"],aff=
 const today=()=>new Date().toISOString().slice(0,10);
 const uid=()=>crypto.randomUUID().split("-")[0].toUpperCase();
 const diningOptions=["Main dining","Children’s dining"];
+const sponsorshipOptions=["Sponsor a Student","Sponsor a Family","Sponsor an Individual","Custom Sponsorship"];
 const rateDefaults={infant:3000,small:6000,childMain:40000,childDining:20000,bus:6000,cot:6500,crib:5000,roomRate:0};
 // Confirmed December 21 accommodation rates, in cents. Child dining remains age based.
 const packageRates=Object.freeze({couple:79000,singleParent:85000,privateRoom:95000,studentDouble:65000,
@@ -619,11 +620,11 @@ const packageRates=Object.freeze({couple:79000,singleParent:85000,privateRoom:95
 const packageKeys=[null,"couple","couple","singleParent","privateRoom","studentDouble","studentTriple","singleDouble","singleTriple","couple"];
 const packageLabels={couple:"Shared room rate",singleParent:"Adult sharing with children",privateRoom:"Private room",
  studentDouble:"Student sharing with one student",studentTriple:"Student sharing with two students",singleDouble:"Single adult sharing with one adult",
- singleTriple:"Single adult sharing with two adults",olderChild:"Older child sharing with two adults",
- pendingChildRoomDining:"Teen main dining fee pending",pendingDining:"Teen rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
+ singleTriple:"Single adult sharing with two adults",pendingThirdAdult:"Third adult rate pending",
+ pendingChildRoomDining:"Teen room and dining total pending",pendingDining:"Teen rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
 function upgradeRates(config){
  if((config.rateRevision??0)<3)Object.assign(config,rateDefaults);
- config.rateRevision=7;
+ config.rateRevision=8;
  return config;
 }
 function dining(g,c){
@@ -652,7 +653,7 @@ function cancellationPreview(event,on,amount=0){
 const idSeat=(table,seat)=>`${table}·${seat}`;
 const cents=n=>Number.isFinite(+n)?Math.max(0,Math.round(+n*100)):0;
 const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n/100);
-function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:7,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
+function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:8,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
 function guest(role="Adult"){return {id:uid(),name:"",dob:"",role,aff:"",group:"",bus:"No bus",meal:"",chair:false,tier:"Subsidized",student:"Pending",email:""};}
 function draft(sample=false){
 let d={id:"RS-"+uid(),rev:0,step:0,guests:[guest()],contact:"",otherPayer:false,payer:"",payerEmail:"",choice:0,bed:"",floor:"Any",accessible:false,requests:"",roomCount:1,extra0:"None",connecting:false,linked:"",table:"",seats:[],donation:0,coupon:"",provider:"Stripe",outcome:"Success",seatingHelp:false};
@@ -710,6 +711,7 @@ function plans(d,c={event:"2027-03-26"}){
    parents.choice=children.choice=10;
    parents.familyRole="parents";
    children.familyRole="children";
+   children.under12Room=children.guests.every(g=>{const years=age(g.dob,c.event);return years!==null&&years<12;});
   }
  }
  return rooms;
@@ -833,7 +835,7 @@ function ticketKey(g,plan,years){
   if(years<5)return "small";
   if(years<12)return g.meal==="Main dining"?"childMain":g.meal==="Children’s dining"?"childDining":"chooseDining";
   if(plan.familyRole==="children")return "pendingChildRoomDining";
-  return plan.choice===9?"olderChild":"pendingDining";
+  return plan.guests.filter(person=>person.role==="Adult"||person.role==="Partner").length===2?"pendingThirdAdult":"pendingDining";
  }
  if(plan.choice===10)return "couple";
  return packageKeys[plan.choice]||"pendingRoom";
@@ -849,7 +851,8 @@ function price(d,c){
   const rate=packageRates[key]??c[key];
   const hasRate=Number.isInteger(rate)&&rate>=0;
   if(!hasRate){
-   if(key==="pendingChildRoomDining")pending.add("The children’s room costs $400 plus dining or program fees for each guest. The main dining fee for ages 12 to 17 in this room is awaiting confirmation.");
+   if(key==="pendingChildRoomDining")pending.add("Main dining for ages 12 to 17 is $400. Staff must confirm how dining is included in the room price before payment.");
+   else if(key==="pendingThirdAdult")pending.add("Staff must confirm the third adult price and whether it includes the $400 main dining fee before payment.");
    else if(key==="pendingDining")pending.add("The rate for ages 12 to 17 in this room arrangement is awaiting confirmation.");
    else if(key==="chooseDining")pending.add("Choose a dining program for "+(g.name||"this child")+".");
    else pending.add("Complete the guest and room details to get a confirmed rate.");
@@ -860,7 +863,7 @@ function price(d,c){
     inclusion:diningInclusion(g,c),seat:years!==null&&(years>=12||years>=5&&g.meal==="Main dining")};
  });
  const rooms=roomPlans.map((plan,i)=>({number:i+1,guests:plan.guests.map(g=>g.id),bed:plan.bed,bedLabel:bedLabel(plan),extra:plan.extra,
-   base:plan.familyRole==="children"?packageRates.childRoom:0,chargeLabel:plan.familyRole==="children"?"Children’s room flat fee":"",
+   base:plan.under12Room?packageRates.childRoom:0,chargeLabel:plan.under12Room?"Children’s room flat fee":"",
    bedding:extraCost(plan,c)}));
  const sum=(rows,prop)=>rows.reduce((n,row)=>n+row[prop],0);
  const roomBase=sum(rooms,"base"),bedding=sum(rooms,"bedding"),busTotal=sum(per,"transport");
@@ -871,7 +874,7 @@ function price(d,c){
  const reduction=rule?Math.min(available,Math.max(0,rule.type==="fixed"?rule.value:Math.round(available*rule.value/100))):0;
  const donation=cents(d.donation);
  return {per,rooms,roomBase,bedding,busTotal,pending:[...pending],eligibleSubtotal,subtotal:eligibleSubtotal+busTotal,
-  early,code,reduction,donation,total:available-reduction+busTotal+donation};
+  early,code,reduction,donation,sponsorship:donation?(d.sponsorship||"Custom Sponsorship"):"",total:available-reduction+busTotal+donation};
 }
 function extrasError(d,c){
  for(const g of d.guests){
@@ -903,6 +906,8 @@ if(allocateRooms(s,d,now).length!==roomCount(d)){
 if(roomCount(d)===1&&d.choice&&!choices(d,s.cfg).includes(+d.choice))return "The room eligibility changed. Choose a room again.";
 if(roomCount(d)===1&&d.choice&&!roomRules[d.choice-1][3].includes(d.bed))return "Choose a bedding setup.";
 let seatIssue=seatingError(s,d,now);if(seatIssue)return seatIssue;
+if(d.sponsorship&&!sponsorshipOptions.includes(d.sponsorship))return "Choose a listed sponsorship option.";
+if(d.sponsorship&&cents(d.donation)<=0)return "Enter your sponsorship amount or choose No sponsorship.";
 if(!Number.isFinite(Number(d.donation))||+d.donation<0||+d.donation>100000)return "Enter a donation from zero to 100,000 USD.";
 let b=price(d,s.cfg);if(b.pending.length)return b.pending.join(" ");
 let c=s.cfg.coupons[b.code];if(b.code&&(!c||!c.limit||(inventory(s,d.id).coupons[b.code]||0)>=c.limit))return "That coupon is unavailable. Remove it or choose another.";return "";}
@@ -969,7 +974,7 @@ function resumeBooking(s,token,now=Date.now()){
 function upgradePreview(s){
  s.reminders||={};
  s.cfg.reminderMinutes??=1440;
- const ratesChanged=s.cfg.rateRevision!==7;
+ const ratesChanged=s.cfg.rateRevision!==8;
  upgradeRates(s.cfg);
  for(const d of Object.values(s.drafts)){
   if(paymentLocked(s.orders[d.id]))continue;
@@ -987,14 +992,14 @@ function upgradePreview(s){
 }
 function csvValue(x){let str=String(x??"");if(/^\s*[=+@-]/.test(str))str="'"+str;return '"'+str.replaceAll('"','""')+'"';}
 function exportRows(s,individual){
- const orderColumns=["Example only","Booking","Payer","Payer email","Lead email","Status","Settlement","Attendance","Room","Bedding","Room requests","Connection","Notes","Ticket and contribution total","Bedding fee","Early discount","Coupon","Coupon reduction","Donation","Order total","Paid","Refund","Adjustment","Receipt","Regular room charges","Bus charges"];
+ const orderColumns=["Example only","Booking","Payer","Payer email","Lead email","Status","Settlement","Attendance","Room","Bedding","Room requests","Connection","Notes","Ticket and contribution total","Bedding fee","Early discount","Coupon","Coupon reduction","Donation","Order total","Paid","Refund","Adjustment","Receipt","Regular room charges","Bus charges","Sponsorship"];
  const guestColumns=["Guest","Birth date","Affiliation","Bus pickup","Dining","High chair","Seat","Ticket","Contribution","Guest total","Room group","Sharing acknowledged","Separate rooms allowed","Inclusions","Main dining entitlement","Bus charge per rider","Bedding extra in room","Table for high chair","Table name"];
  const rows=[];
  for(const o of Object.values(s.orders)){
   const d=o.d,b=o.bill,gs=d.guests,roomPlans=plans(d),busTotal=b.busTotal??b.per.reduce((n,line)=>n+line.transport,0);
   const roomsText=b.rooms?b.rooms.map(r=>(r.bedLabel||r.bed)+" / "+r.extra).join(" | "):d.connecting?[d.setup0,d.setup1].filter(Boolean).join(" / "):d.bed;
   const required=requiresConnecting(d,o.config||s.cfg);
-  const order=["Example only",o.id,d.otherPayer?d.payer:gs[0].name,d.otherPayer?d.payerEmail:d.contact,d.contact,o.cancelled?"Cancelled":o.status,o.settlement,o.attendance,o.assigned?.join(" / ")||o.room||"Requested",roomsText,d.requests,required?(pairStatus(s,o)||"Required connecting pair"):d.connecting?(pairStatus(s,o)||"Requested"):"",o.notes.join(" | "),money(b.subtotal-b.bedding-(b.roomBase||0)-busTotal),money(b.bedding),money(b.early),b.code,money(b.reduction),money(b.donation),money(b.total),money(o.paid||0),money(o.refund||0),money(o.adjustment||0),o.receipt||"",money(b.roomBase||0),money(busTotal)];
+  const order=["Example only",o.id,d.otherPayer?d.payer:gs[0].name,d.otherPayer?d.payerEmail:d.contact,d.contact,o.cancelled?"Cancelled":o.status,o.settlement,o.attendance,o.assigned?.join(" / ")||o.room||"Requested",roomsText,d.requests,required?(pairStatus(s,o)||"Required connecting pair"):d.connecting?(pairStatus(s,o)||"Requested"):"",o.notes.join(" | "),money(b.subtotal-b.bedding-(b.roomBase||0)-busTotal),money(b.bedding),money(b.early),b.code,money(b.reduction),money(b.donation),money(b.total),money(o.paid||0),money(o.refund||0),money(o.adjustment||0),o.receipt||"",money(b.roomBase||0),money(busTotal),b.sponsorship||(b.donation?"Donation":"")];
   const details=gs.map((g,i)=>{
    const row=b.per[i],room=b.rooms?.find(r=>r.guests.includes(g.id)),position=seatFor(d,g,o.config||s.cfg),ageAtEvent=age(g.dob,(o.config||s.cfg).event);
    const assignedTable=position?position.split("·")[0]:g.chair?chairTable(d,g):"";
@@ -1006,7 +1011,7 @@ function exportRows(s,individual){
  }
  return [[...orderColumns,...guestColumns],...rows].map(row=>row.map(csvValue).join(",")).join("\r\n");
 }
-return {packageRates,requiresConnecting,eligibleConnectingPairs,holdRequiredPair,noPairMessage,isConnectingPair,pairStatus,paymentLocked,reminderStatus,simulateReminder,resumeBooking,upgradePreview,upgradeRates,diningInclusion,extrasError,cancellationPolicy,cancellationPreview,roomCount,familyRoomEligible,bedLabel,extrasFor,roomOptions,extraCost,fittingRooms,allocateRooms,migrateRooms,plans,signature,sharing,roomError,pairFor,dining,roomRules,setups,rooms,tables,tableList,tableInfo,renameTable,changeTableCapacity,guestAffiliation,chairAvailable,chairTable,assignTable,splitSeats,seatingError,bus,aff,today,uid,money,cents,state,guest,draft,age,validDate,choices,guestError,seatGuests,price,inventory,matches,freeSeats,check,checkout,resolve,issues,eligibleStudent,bedFits,seatFor,label,idSeat,exportRows};
+return {sponsorshipOptions,packageRates,requiresConnecting,eligibleConnectingPairs,holdRequiredPair,noPairMessage,isConnectingPair,pairStatus,paymentLocked,reminderStatus,simulateReminder,resumeBooking,upgradePreview,upgradeRates,diningInclusion,extrasError,cancellationPolicy,cancellationPreview,roomCount,familyRoomEligible,bedLabel,extrasFor,roomOptions,extraCost,fittingRooms,allocateRooms,migrateRooms,plans,signature,sharing,roomError,pairFor,dining,roomRules,setups,rooms,tables,tableList,tableInfo,renameTable,changeTableCapacity,guestAffiliation,chairAvailable,chairTable,assignTable,splitSeats,seatingError,bus,aff,today,uid,money,cents,state,guest,draft,age,validDate,choices,guestError,seatGuests,price,inventory,matches,freeSeats,check,checkout,resolve,issues,eligibleStudent,bedFits,seatFor,label,idSeat,exportRows};
 })();
 if(typeof module!=="undefined")module.exports=RS;
 </script>
@@ -1080,7 +1085,7 @@ function runChecks() {
     const {s,d} = fixture(); d.guests[0].dob = "2015-03-26"; d.choice=9;
     return Boolean(RS.guestError(d,s.cfg)) && RS.price(d,s.cfg).per[0].key !== "olderChild";
   });
-  check("Child ticket totals and seat entitlements at six exact birthdays", [[3000,false],[6000,false],[6000,false],[40000,true],[40000,true],["olderChild",true]], () => {
+  check("Child ticket totals and seat entitlements at six exact birthdays", [[3000,false],[6000,false],[6000,false],[40000,true],[40000,true],["pendingThirdAdult",true]], () => {
     const {s,d}=fixture(), g=d.guests[2]; g.meal="Main dining";
     return [2,3,4,5,11,12].map(a => {g.dob=String(2027-a)+"-03-26"; const item=RS.price(d,s.cfg).per[2];
       return [a===12?item.key:item.base,RS.seatGuests(d,s.cfg).includes(g)];});
@@ -1219,9 +1224,9 @@ function runChecks() {
     d.coupon="";d.choice=8;d.extra0="Cot";d.bed=RS.roomRules[7][3][0];
     const b=RS.price(d,s.cfg);return [b.total,b.bedding,...b.per.map(p=>p.base)];
   });
-  check("Older child package is $2,110 plus the separate $65 cot", [217500,6500,53000], () => {
+  check("Third adult total awaits confirmation and retains the required cot", [true,6500,false,true], () => {
     const {s,d}=fixture(); d.guests.forEach(g=>g.bus="No bus");d.guests[2].dob="2014-03-26";d.coupon="";d.choice=9;d.extra0="Cot";
-    const b=RS.price(d,s.cfg);return [b.total,b.bedding,b.per[2].base];
+    const b=RS.price(d,s.cfg);return [b.pending.length>0,b.bedding,b.per[2].hasRate,rejected(()=>RS.checkout(s,d))];
   });
   check("Two room family pays one flat fee for all children", [247000,40000,0,40000,true], () => {
     const {s,d}=tariffFamily(true);const b=RS.price(d,s.cfg);
@@ -1239,19 +1244,27 @@ function runChecks() {
       return [...order.bill.per.map(row=>row.base),d.seats.length,order.paid,order.status];
     });
   }
-  check("Children’s room with a teen charges one room fee and awaits the teen dining rate", [158000,false,9000,40000,3,true,true], () => {
+  check("A room with a teen has no children’s room charge and awaits the inclusive rate", [158000,false,9000,0,3,true,true], () => {
     const {s,d}=tariffFamily(true);d.guests[4].dob="2013-03-26";
     RS.assignTable(s,d,firstTable);
     const b=RS.price(d,s.cfg);
     return [b.per[0].base+b.per[1].base,b.per[4].hasRate,b.per[2].base+b.per[3].base,b.roomBase,d.seats.length,
-      b.pending.some(message=>message.includes("main dining fee")),rejected(()=>RS.checkout(s,d))];
+      b.pending.some(message=>message.includes("Main dining")),rejected(()=>RS.checkout(s,d))];
+  });
+  check("Sponsorship choices survive checkout and export even with a full coupon", true, () => RS.sponsorshipOptions.every(option=>{
+    const {s,d}=fixture(); d.guests.forEach(g=>g.bus="No bus");d.coupon="GIFT100";d.sponsorship=option;d.donation=12.34;
+    const o=RS.checkout(s,d);return o.paid===1234&&o.bill.sponsorship===option&&RS.exportRows(s,false).includes(option);
+  }));
+  check("Children’s connecting room cutoff on event day", [40000,0], () => {
+    const {s,d}=tariffFamily(true);
+    return ["2015-03-27","2015-03-26"].map(dob=>{d.guests[4].dob=dob;return RS.price(d,s.cfg).roomBase;});
   });
   check("A sole teen or multiple teens in the second room keep their rate pending", [true,true], () => {
     const {s,d}=tariffFamily(true);d.guests.splice(2,2);d.guests[2].dob="2013-03-26";
     const blocked=()=>{
       RS.assignTable(s,d,firstTable);
       const bill=RS.price(d,s.cfg);
-      return bill.roomBase===40000&&bill.pending.length>0&&rejected(()=>RS.checkout(s,d))&&!s.orders[d.id];
+      return bill.roomBase===0&&bill.pending.length>0&&rejected(()=>RS.checkout(s,d))&&!s.orders[d.id];
     };
     const alone=blocked();
     d.guests.push({...d.guests[2],id:RS.uid(),name:"Another teen",dob:"2012-01-01"});
@@ -1411,7 +1424,7 @@ if(typeof module!=="undefined")module.exports=runChecks;
 const decisions=[
  ["Room inventory","Reserve the entire second floor and every suite, Junior room and Executive room for staff. Check final guest inventory and numbered floor diagrams with the hotel. Decide whether guests can reserve a specific room or request one for staff to assign."],
  ["Room occupancy","Infants count toward the standard five. The cot and crib option for one adult with up to three children in a room with two double beds does not change this limit. The hotel still needs to confirm whether any room permits five people plus one infant."],
- ["Unconfirmed prices","Confirm the main dining fee per teen aged 12 to 17 in a children’s connecting room and any other group for which a rate is unspecified. The separate $530 rate applies to the published older child arrangement."],
+ ["Unconfirmed prices","Confirm whether the single parent price includes the teen’s $400 main dining fee and the total for a third adult sharing with two parents."],
  ["Seating","Confirm which tables seat twelve, the groups for unnamed tables, whether to add table 6 and whether a high chair replaces a regular seat. Review final group allocations and restrictions."],
  ["Discounts and cancellations","Confirm real coupon codes and eligibility, the cancellation cutoff time and time zone, which charges are subject to the fee, and how to handle partial cancellations."],
  ["Opening registration","Agree when to release exact room numbers and send confirmation emails. Confirm reminder timing, and identify the payment and inventory owners for live verification and team testing."]];
@@ -1419,7 +1432,7 @@ const acceptance=[
 ["Event status and entry links","Switch the event to Closed, then resume a draft.","Live website links and opening authority."],
 ["Party and room limits","Try one adult with three children, a couple with three children, and a sixth guest.","Hotel inventory, occupancy and floor plan."],
 ["Singles pricing","Try three singles sharing with a cot, then two singles sharing. Check the per person rate and cot charge.","Verify the quoted totals against the December 21 rate sheet."],
-["Ages, students and dining","Try ages 17, 18, 24 and 25. Compare double and triple occupancy with validated student IDs.","Confirm the student verification process and the unspecified teen dining rate."],
+["Ages, students and dining","Try ages 17, 18, 24 and 25. Compare double and triple occupancy with validated student IDs.","Confirm the student verification process and whether the teen room rates include dining."],
 ["Guest and payer identity","Book the sample family and enter a separate payer.","Privacy review for real guests."],
 ["Transport, bedding and high chairs","Try both a cot and crib for one adult with children in a room with two double beds. Compare a king room and check a single bus rider.","Actual bus and hotel inventory, high chair placement."],
 ["Affiliation, seating and help","Find Boston Shaloh House. In Staff demo, rename a table and change its seat count. Check the seating chart and existing bookings.","Final partner allocations, actual capacities and guest support contact."],
@@ -1456,10 +1469,10 @@ function rulesPage(){
  <tr><td>Three students ages 18 to 24</td><td>${money(rates.studentTriple)} each, ${money(3*rates.studentTriple)} total. The $65 cot is included. Validated student IDs required.</td></tr>
  <tr><td>Two single adults</td><td>${money(rates.singleDouble)} each, ${money(2*rates.singleDouble)} total.</td></tr>
  <tr><td>Three single adults</td><td>${money(rates.singleTriple)} each, ${money(3*rates.singleTriple)} total including the cot.</td></tr>
- <tr><td>Couple with one child age 12 or older</td><td>${money(rates.couple)} for each adult and ${money(rates.olderChild)} for the child, or ${money(2*rates.couple+rates.olderChild)} plus the required cot.</td></tr>
+ <tr><td>Couple with one child age 12 or older</td><td>${money(rates.couple)} for each parent. The third adult rate and dining inclusion await confirmation.</td></tr>
  <tr><td>Couple with up to three children ages 0 to 17</td><td>In one room, pay ${money(rates.couple)} per parent, plus each younger child’s age and dining charge and any requested cot. </td></tr>
- <tr><td>Parents in one room, children in the connecting room</td><td>${money(2*rates.couple)} for the parents, ${money(rates.childRoom)} once for the children’s room, plus each occupant’s applicable dining or program fee.</td></tr>
- <tr><td>Ages 12 to 17 in the children’s room</td><td>Main dining applies. The dining fee per teen is awaiting confirmation before payment.</td></tr>
+ <tr><td>Parents in one room, all children under 12 in the connecting room</td><td>${money(2*rates.couple)} for the parents, ${money(rates.childRoom)} once for the children’s room, plus each occupant’s applicable dining or program fee.</td></tr>
+ <tr><td>Ages 12 to 17 in the children’s room</td><td>Main dining costs $400. A teen sharing with younger siblings is priced as an adult under the single parent rule. This room does not qualify for the $400 children’s room charge. Checkout awaits confirmation of how dining is included.</td></tr>
  </tbody></table></div>
  <p>For one adult with up to three children, a room with two double beds allows a cot, a crib or both. A king room with a pullout allows one cot or one crib. A separate cot costs ${money(s.cfg.cot)} and a crib costs ${money(s.cfg.crib)} when offered. When everyone in one room is under 18, registration requires a verified connecting door to the adults’ room. If no eligible pair is available, change the arrangement or request staff assistance before checkout. Other connecting requests are optional and subject to availability.</p></section>
  <section class="panel"><h2>Dining, tickets and travel</h2><p>Ages 0 to 2 pay ${money(s.cfg.infant)} and ages 3 to 4 pay ${money(s.cfg.small)}. Both include free babysitting and exclude a main dining seat. Ages 5 to 11 receive free day camp and choose Main Dining for ${money(s.cfg.childMain)} with one seat or Children’s Dining for ${money(s.cfg.childDining)} without a main dining seat.</p><p>Roundtrip bus transportation costs ${money(s.cfg.bus)} per rider. Each rider chooses Brighton Beach, Crown Heights, Kensington or Queens. Discounts exclude bus charges and donations.</p>
@@ -1680,7 +1693,7 @@ const ck=(label,name,val)=>`<label class="check"><input type="checkbox" data-fie
 const area=(label,name,val)=>`<label class="field">${esc(label)}<textarea data-field="${esc(name)}" maxlength="800">${esc(val)}</textarea></label>`;
 const note=(label,name,val="")=>`<label class="field">${esc(label)}<input id="${name}" value="${esc(val)}" maxlength="120"></label>`;
 const errorbox=()=>`<div id="error" class="error" role="alert" tabindex="-1">${esc(err||storageTrouble)}</div>`;
-const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 10.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
+const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 11.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
 const crumbs=t=>`<div class="breadcrumbs"><a href="#welcome">Registration</a> &nbsp;/&nbsp; ${esc(t)}</div>`;
 const titled=(title,sub="")=>`<div class="titlebar"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:""}</div>`;
 function displayDate(iso){return new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
@@ -1748,7 +1761,7 @@ function familyFields(){
   if(!p.choice){html+='<p class="help">This group needs a different arrangement. One adult may share with up to three children. The separate children’s room is available to a family booking one room for both parents and another for their children. <a href="https://russianshabbaton.com/contact-us/" target="_blank" rel="noopener">Ask the registration team for help</a>.</p></div>';continue;}
   const eligible=RS.roomOptions(p).filter(bed=>RS.fittingRooms(s,d,{...p,bed}).length);
   if(!eligible.length){html+='<p>No eligible sample rooms are available with these preferences. Change the preferences below or contact the team.</p></div>';continue;}
-  const description=p.parentTeenPair?"One parent with one teen · $790 each, main dining included":p.familyRole==="parents"?"Parents’ room":p.familyRole==="children"?"Children’s room · $400 for the room plus each guest’s dining or program fee":roomRules[p.choice-1][1];
+  const description=p.parentTeenPair?"One parent with one teen · $790 each, main dining included":p.familyRole==="parents"?"Parents’ room":p.under12Room?"Children under 12 · $400 for the room plus each child’s dining or program fee":p.familyRole==="children"?"Connecting room with a teen · room and dining total pending":roomRules[p.choice-1][1];
   html+=`<p>${esc(description)}</p>`;
   html+=sel("Base bedding",count===1?"bed":"setup"+i,p.bed,eligible.map(bed=>[bed,RS.bedLabel({...p,bed})]));
   const allowed=RS.extrasFor(p);
@@ -1876,7 +1889,7 @@ function billView(b,c){
  }else if(b.bedding)charges.push(["Room bedding",b.bedding]);
  if(b.early)charges.push(["Early booking reduction",-b.early]);
  if(b.code)charges.push(["Coupon · "+b.code,-b.reduction]);
- if(b.donation)charges.push(["Optional donation",b.donation]);
+ if(b.donation)charges.push([b.sponsorship||"Optional donation",b.donation]);
  const detail=charges.map(([label,amount])=>`<div class="line"><span>${esc(label)}</span><span>${money(amount)}</span></div>`).join("");
  const outstanding=pending.length?`<p class="help">${esc(pending.join(" "))} Payment will be available once pricing is confirmed.</p>`:"";
  return `<div class="hint">USD</div>${lines}${detail?"<hr>"+detail:""}${b.busTotal?"<p class='hint'>Bus charges are excluded from discounts.</p>":""}<hr><div class="line big"><strong>Booking total</strong><strong>${pending.length?"Price pending":money(b.total)}</strong></div>${outstanding}`;
@@ -1905,7 +1918,7 @@ function review(){
  }
  reviewedQuote=JSON.stringify(b);
  if(b.pending?.length)return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel"><h3>Price review</h3>${billView(b,s.cfg)}</section>`+policyPanel(s.cfg);
- return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel stack"><h3>Payment details</h3>${field("Coupon code","coupon",d.coupon,"text",'maxlength="35"')}${field("Optional donation in USD","donation",d.donation,"number",'step="0.01" min="0" max="100000"')}${ck("Someone else is paying","otherPayer",d.otherPayer)}${d.otherPayer?`<div class="grid">${field("Payer name","payer",d.payer)}${field("Payer email","payerEmail",d.payerEmail,"email")}</div>`:""}</section><section class="panel"><h3>Itemized total</h3><div id="itemized">${billView(b,s.cfg)}</div></section>${policyPanel(s.cfg)}<section class="panel stack"><h3>Test payment</h3>${o?.attempts?.length?`<div class="help">Last attempt · ${esc(o.status)}. Retrying uses ${esc(d.id)}.</div>`:""}${b.total>0?`<div class="grid">${sel("Payment provider","provider",d.provider,["Stripe","PayPal"])}${sel("Simulated outcome","outcome",d.outcome,["Success","Decline","Cancel","Pending","Delayed confirmation","Interruption",...(d.provider==="PayPal"?["Approval before capture"]:[])])}</div>`:"<p>Your approved zero balance can be confirmed without a payment provider.</p>"}</section>`;
+ return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel stack"><h3>Payment details</h3>${field("Coupon code","coupon",d.coupon,"text",'maxlength="35"')}<h4>Sponsorship opportunities</h4><p>Help cover all or part of a student’s or family’s attendance, sponsor one participant, or choose a custom amount.</p>${sel("Optional sponsorship","sponsorship",d.sponsorship||(Number(d.donation)>0?"Custom Sponsorship":"No sponsorship"),["No sponsorship",...RS.sponsorshipOptions])}${(d.sponsorship||Number(d.donation)>0)?field("Sponsorship amount in USD","donation",d.donation,"number",'step="0.01" min="0.01" max="100000"'):""}${ck("Someone else is paying","otherPayer",d.otherPayer)}${d.otherPayer?`<div class="grid">${field("Payer name","payer",d.payer)}${field("Payer email","payerEmail",d.payerEmail,"email")}</div>`:""}</section><section class="panel"><h3>Itemized total</h3><div id="itemized">${billView(b,s.cfg)}</div></section>${policyPanel(s.cfg)}<section class="panel stack"><h3>Test payment</h3>${o?.attempts?.length?`<div class="help">Last attempt · ${esc(o.status)}. Retrying uses ${esc(d.id)}.</div>`:""}${b.total>0?`<div class="grid">${sel("Payment provider","provider",d.provider,["Stripe","PayPal"])}${sel("Simulated outcome","outcome",d.outcome,["Success","Decline","Cancel","Pending","Delayed confirmation","Interruption",...(d.provider==="PayPal"?["Approval before capture"]:[])])}</div>`:"<p>Your approved zero balance can be confirmed without a payment provider.</p>"}</section>`;
 }
 function booking(){if(!d)return `<div class="wrap page">${titled("Start a registration")}<a class="btn primary" href="#welcome">Go to registration</a></div>`;let title=stages[stage];
  const bill=stage===3?RS.price(d,s.cfg):null;
@@ -1997,9 +2010,10 @@ if(k==="shareOK"){d.accepted=v?RS.signature(d):"";return;}
 if(["roomCount","choice","bed"].includes(k)||/^(extra|setup)\d+$/.test(k)||k.endsWith(".side"))d.accepted="";
 if(k==="connecting")d.separate=false;
 if(k.startsWith("g.")){let [,i,prop]=k.split("."),g=d.guests[i];const changed=g[prop]!==v;g[prop]=v;if(changed&&["dob","role","name"].includes(prop)&&g.student==="Validated")g.student="Pending";if(prop==="role"||prop==="dob"&&RS.age(v,s.cfg.event)!==null){normalizeRoom();normalizeSeats();}if(prop==="side")normalizeRoom();if(["meal","chair"].includes(prop))normalizeSeats();}
+else if(k==="sponsorship"){d.sponsorship=v==="No sponsorship"?"":v;if(!d.sponsorship)d.donation=0;}
 else{d[k]=k==="roomCount"?Number(v):v;if(["roomCount","bed","floor","accessible"].includes(k)||k.startsWith("setup"))normalizeRoom(k==="roomCount");if(k==="choice"){d.choice=+v;d.requestOnly=!d.choice;normalizeRoom();}if(k==="provider"&&v!=="PayPal"&&d.outcome==="Approval before capture")d.outcome="Success";}}
 function newDraft(sample){if(s.cfg.status!=="Open"){go("closed");return;}d=RS.draft(sample);revision=null;activeDraft(d.id);saveDraft();go("book/0");}
-function isField(k){return /^(g\.\d+\.(role|dob|aff|bus|meal|chair|tier)|choice|bed|floor|accessible|connecting|donation|coupon|otherPayer|provider)$/.test(k);}
+function isField(k){return /^(g\.\d+\.(role|dob|aff|bus|meal|chair|tier)|choice|bed|floor|accessible|connecting|sponsorship|donation|coupon|otherPayer|provider)$/.test(k);}
 document.addEventListener("input",e=>{let el=e.target,k=el.dataset.field;if(k&&view==="book"&&["text","email","number","textarea"].includes(el.type)){try{if(k.endsWith(".dob")&&/^\d{5,8}$/.test(el.value)){const digits=el.value;el.value=digits.slice(0,4)+"-"+digits.slice(4,6)+(digits.length>6?"-"+digits.slice(6):"");}else if(k.endsWith(".dob")&&/^\d{4}-\d{3,4}$/.test(el.value)){el.value=el.value.slice(0,7)+"-"+el.value.slice(7);}setField(k,el.value);saveDraft();}catch(ex){fail(ex.message);}}if(el.id==="search"){search=el.value;let list=document.querySelector("#ordersList");if(list)list.innerHTML=orderList();}});
 document.addEventListener("change",e=>{let el=e.target,k=el.dataset.field;if(!k||view!=="book")return;try{let v=el.type==="checkbox"?el.checked:el.value;setField(k,v);saveDraft();if(k.endsWith(".dob")&&stage===0){const i=k.split(".")[1],student=document.querySelector('[data-student-status="'+i+'"]');if(student)student.textContent=d.guests[i].student;const aside=document.querySelector(".summary");if(aside)aside.outerHTML=summary();return;}if(["coupon","donation"].includes(k)){let bill=RS.price(d,s.cfg),line=document.querySelector("#itemized"),aside=document.querySelector(".summary");reviewedQuote=JSON.stringify(bill);if(line)line.innerHTML=billView(bill,s.cfg);if(aside)aside.outerHTML=summary();if((bill.total>0)!==Boolean(document.querySelector('[data-field="provider"]')))render();}else if(k==="allowSplit"||isField(k)||k==="roomCount"||k.startsWith("extra")||k.startsWith("setup")||k.endsWith(".side")){let focusKey=k;render();let item=Array.from(document.querySelectorAll("[data-field]")).find(x=>x.dataset.field===focusKey);item?.focus({preventScroll:true});if(message){toast(message);message="";}}}catch(ex){fail(ex.message);}});
 async function click(act,v){if(act==="printChart"){window.print();return;}if(view==="staff"||view==="rules"){if(await staffAction(act,v))return;}
