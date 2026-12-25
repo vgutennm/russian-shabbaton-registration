@@ -899,7 +899,21 @@ function ticketKey(g,plan,years){
  if(plan.choice===10)return "couple";
  return packageKeys[plan.choice]||"pendingRoom";
 }
-function price(d,c){
+function couponUsage(orders,except,now){
+ const counts=Object.create(null),nextRelease=Object.create(null);
+ for(const order of Object.values(orders)){
+  const code=order.bill?.code;
+  if(!code||order.id===except||!active(order,now))continue;
+  counts[code]=(counts[code]||0)+1;
+  if(order.status==="Checking your payment")nextRelease[code]=Math.min(nextRelease[code]??Infinity,order.until);
+ }
+ return {counts,nextRelease};
+}
+function quote(s,d,now=Date.now()){
+ const usage=d.coupon?couponUsage(s.orders,d.id,now):null;
+ return price(d,s.cfg,usage);
+}
+function price(d,c,usage){
  const roomPlans=plans(d,c);
  const plansByGuest=new Map();
  for(const plan of roomPlans)for(const g of plan.guests)plansByGuest.set(g.id,plan);
@@ -927,11 +941,13 @@ function price(d,c){
  const eligibleSubtotal=sum(per,"base")+sum(per,"premium")+roomBase+bedding;
  const early=c.earlyEnd&&today()<=c.earlyEnd?Math.min(eligibleSubtotal,Math.round(sum(per,"base")*Math.min(100,Math.max(0,c.earlyPercent))/100)):0;
  const code=String(d.coupon||"").trim().toUpperCase(),rule=Object.hasOwn(c.coupons,code)?c.coupons[code]:null;
+ const exhausted=rule&&!(rule.limit>(usage?.counts[code]||0));
+ const couponIssue=!code?"":!rule?"This coupon was not recognized.":exhausted?"This coupon has no uses available.":"";
  const available=eligibleSubtotal-early;
- const reduction=rule?Math.min(available,Math.max(0,rule.type==="fixed"?rule.value:Math.round(available*rule.value/100))):0;
+ const reduction=rule&&!couponIssue?Math.min(available,Math.max(0,rule.type==="fixed"?rule.value:Math.round(available*rule.value/100))):0;
  const donation=cents(d.donation);
  return {per,rooms,roomBase,bedding,busTotal,pending:[...pending],eligibleSubtotal,subtotal:eligibleSubtotal+busTotal,
-  early,code,reduction,donation,sponsorship:donation?(d.sponsorship||"Custom Sponsorship"):"",total:available-reduction+busTotal+donation};
+  early,code:couponIssue?"":code,reduction,couponIssue,couponRecheckAt:exhausted?(usage?.nextRelease[code]||0):0,donation,sponsorship:donation?(d.sponsorship||"Custom Sponsorship"):"",total:available-reduction+busTotal+donation};
 }
 function extrasError(d,c){
  for(const g of d.guests){
@@ -942,8 +958,8 @@ function extrasError(d,c){
  return "";
 }
 function active(o,now){return !o.cancelled&&(o.status==="Confirmed"||o.status==="Checking your payment"&&o.until>now);}
-function inventory(s,except="",now=Date.now()){let {seats,chairs}=seatingInventory(s,except,now),used={},coupons={};
-for(const o of Object.values(s.orders)){if(o.id===except||!active(o,now))continue;let tag=o.status==="Confirmed"?"Confirmed":"Held";for(let seat of o.d.seats)seats[seat]=tag;for(const id of o.assigned||[])used[id]=1;if(o.room)used[o.room]=(used[o.room]||0)+o.d.guests.length;if(o.bill.code)coupons[o.bill.code]=(coupons[o.bill.code]||0)+1;}
+function inventory(s,except="",now=Date.now()){let {seats,chairs}=seatingInventory(s,except,now),used={},coupons=couponUsage(s.orders,except,now).counts;
+for(const o of Object.values(s.orders)){if(o.id===except||!active(o,now))continue;let tag=o.status==="Confirmed"?"Confirmed":"Held";for(let seat of o.d.seats)seats[seat]=tag;for(const id of o.assigned||[])used[id]=1;if(o.room)used[o.room]=(used[o.room]||0)+o.d.guests.length;}
 for(const d of Object.values(s.drafts)){
  if(d.id===except||!d.pairHold||d.pairHold.until<=now||paymentLocked(s.orders[d.id]))continue;
  for(const id of d.pairHold.rooms)used[id]=1;
@@ -966,8 +982,8 @@ let seatIssue=seatingError(s,d,now);if(seatIssue)return seatIssue;
 if(d.sponsorship&&!sponsorshipOptions.includes(d.sponsorship))return "Choose a listed sponsorship option.";
 if(d.sponsorship&&cents(d.donation)<=0)return "Enter your sponsorship amount or choose No sponsorship.";
 if(!Number.isFinite(Number(d.donation))||+d.donation<0||+d.donation>100000)return "Enter a donation from zero to 100,000 USD.";
-let b=price(d,s.cfg);if(b.pending.length)return b.pending.join(" ");
-let c=s.cfg.coupons[b.code];if(b.code&&(!c||!c.limit||(inventory(s,d.id).coupons[b.code]||0)>=c.limit))return "That coupon is unavailable. Remove it or choose another.";return "";}
+const b=quote(s,d,now);if(b.pending.length)return b.pending.join(" ");
+return b.couponIssue;}
 function resolve(s,d,now=Date.now()){
 let o=s.orders[d.id];if(!o||o.status!=="Checking your payment")return o;
 let err=check(s,o.d,now);let ids=o.assigned?.length?o.assigned:[o.room];let roomAvailable=plans(o.d,s.cfg).every((p,i)=>fittingRooms(s,o.d,p,now).some(r=>r.id===ids[i]));
@@ -980,7 +996,7 @@ let err=check(s,d,now);if(err)throw Error(err);
 const assigned=allocateRooms(s,d,now),snapshot=structuredClone(d);
 delete snapshot.pairHold;
 if(requiresConnecting(d,s.cfg)){snapshot.connecting=true;snapshot.separate=false;}
-let bill=price(d,s.cfg),o={...old,id:d.id,d:snapshot,config:structuredClone(s.cfg),bill,room:assigned.length===1?assigned[0]:"",assigned:assigned.length>1?assigned:[],status:"Checking your payment",until:now+s.cfg.holdMinutes*60000,attempts:old?.attempts||[],notes:old?.notes||[],attendance:"Expected",settlement:"Unadjusted",paid:0};s.orders[d.id]=o;
+let bill=quote(s,d,now),o={...old,id:d.id,d:snapshot,config:structuredClone(s.cfg),bill,room:assigned.length===1?assigned[0]:"",assigned:assigned.length>1?assigned:[],status:"Checking your payment",until:now+s.cfg.holdMinutes*60000,attempts:old?.attempts||[],notes:old?.notes||[],attendance:"Expected",settlement:"Unadjusted",paid:0};s.orders[d.id]=o;
 delete d.pairHold;
 if(s.drafts[d.id])delete s.drafts[d.id].pairHold;
 let outcome=bill.total===0?"Success":d.outcome,provider=bill.total===0?"Zero balance":d.provider;
@@ -1068,7 +1084,7 @@ function exportRows(s,individual){
  }
  return [[...orderColumns,...guestColumns],...rows].map(row=>row.map(csvValue).join(",")).join("\r\n");
 }
-return {sponsorshipOptions,packageRates,requiresConnecting,eligibleConnectingPairs,holdRequiredPair,noPairMessage,isConnectingPair,pairStatus,paymentLocked,reminderStatus,simulateReminder,resumeBooking,upgradePreview,upgradeRates,diningInclusion,extrasError,cancellationPolicy,cancellationPreview,roomCount,familyRoomEligible,bedLabel,extrasFor,roomOptions,extraCost,fittingRooms,allocateRooms,migrateRooms,plans,signature,sharing,roomError,pairFor,dining,roomRules,setups,rooms,tables,tableList,tableInfo,renameTable,changeTableCapacity,guestAffiliation,chairAvailable,chairTable,assignTable,splitSeats,seatingError,bus,aff,today,uid,money,cents,state,guest,draft,age,validDate,choices,guestError,seatGuests,price,inventory,matches,freeSeats,check,checkout,resolve,issues,eligibleStudent,bedFits,seatFor,label,idSeat,exportRows};
+return {sponsorshipOptions,packageRates,requiresConnecting,eligibleConnectingPairs,holdRequiredPair,noPairMessage,isConnectingPair,pairStatus,paymentLocked,reminderStatus,simulateReminder,resumeBooking,upgradePreview,upgradeRates,diningInclusion,extrasError,cancellationPolicy,cancellationPreview,roomCount,familyRoomEligible,bedLabel,extrasFor,roomOptions,extraCost,fittingRooms,allocateRooms,migrateRooms,plans,signature,sharing,roomError,pairFor,dining,roomRules,setups,rooms,tables,tableList,tableInfo,renameTable,changeTableCapacity,guestAffiliation,chairAvailable,chairTable,assignTable,splitSeats,seatingError,bus,aff,today,uid,money,cents,state,guest,draft,age,validDate,choices,guestError,seatGuests,price,quote,inventory,matches,freeSeats,check,checkout,resolve,issues,eligibleStudent,bedFits,seatFor,label,idSeat,exportRows};
 })();
 if(typeof module!=="undefined")module.exports=RS;
 </script>
@@ -1413,6 +1429,64 @@ function runChecks() {
     const {s,d}=fixture(); d.coupon="GIFT100"; RS.checkout(s,d); const b=RS.draft(true);
     b.coupon="GIFT100"; RS.assignTable(s,b,otherTable); return RS.check(s,b).toLowerCase().includes("coupon");
   });
+  check("An exhausted code shows the full quote before payment and creates no attempt", true, () => {
+    const {s,d}=fixture();
+    d.coupon="GIFT100";
+    const paid=RS.checkout(s,d);
+    const second=RS.draft(true);
+    RS.assignTable(s,second,otherTable);
+    second.coupon="  gift100  ";
+    const bill=RS.quote(s,second);
+    return paid.paid===6000&&bill.total===204000&&bill.reduction===0&&!bill.code&&
+      bill.couponIssue.includes("no uses available")&&RS.check(s,second)===bill.couponIssue&&
+      rejected(()=>RS.checkout(s,second))&&!s.orders[second.id]&&paid.bill.reduction===198000;
+  });
+  check("Clearing or replacing an exhausted code updates the total and keeps bus and sponsorship", true, () => {
+    const {s,d}=fixture();
+    d.coupon="GIFT100";RS.checkout(s,d);
+    const second=RS.draft(true);
+    RS.assignTable(s,second,otherTable);
+    second.donation=25;second.sponsorship="Sponsor a Family";second.coupon="GIFT100";
+    const exhausted=RS.quote(s,second);
+    second.coupon="";
+    const cleared=RS.quote(s,second);
+    second.coupon=" family20 ";
+    const replacement=RS.quote(s,second),paid=RS.checkout(s,second);
+    return exhausted.total===206500&&cleared.total===206500&&!cleared.couponIssue&&
+      replacement.total===204500&&replacement.code==="FAMILY20"&&replacement.reduction===2000&&
+      replacement.busTotal===6000&&replacement.donation===2500&&paid.paid===replacement.total;
+  });
+  check("A pending payment holds the last use for its booking until the hold expires", true, () => {
+    const {s,d}=fixture(),now=Date.now();
+    d.coupon="GIFT100";d.provider="PayPal";d.outcome="Approval before capture";
+    const held=RS.checkout(s,d,now),second=RS.draft(true);
+    second.coupon="GIFT100";
+    const before=RS.quote(s,second,held.until-1),after=RS.quote(s,second,held.until);
+    return RS.quote(s,d,now).total===6000&&before.total===204000&&
+      before.couponRecheckAt===held.until&&after.total===6000&&!after.couponIssue&&after.couponRecheckAt===0;
+  });
+  check("Unknown and disabled codes show the full price before payment", true, () => {
+    const {s,d}=fixture();
+    s.cfg.coupons.OFF={type:"percent",value:100,limit:0};
+    return ["UNKNOWN","OFF"].every(code=>{
+      d.coupon=code;const bill=RS.quote(s,d);
+      return bill.total===204000&&bill.reduction===0&&Boolean(bill.couponIssue)&&
+        rejected(()=>RS.checkout(s,d))&&!s.orders[d.id];
+    });
+  });
+  check("Decline and cancellation preserve a single use for the successful retry", true, () =>
+    ["Decline","Cancel"].every(outcome=>{
+      const {s,d}=fixture();
+      d.coupon="GIFT100";d.outcome=outcome;d.provider=outcome==="Cancel"?"PayPal":"Stripe";
+      RS.checkout(s,d);
+      const second=RS.draft(true);second.coupon="GIFT100";
+      if(RS.quote(s,second).total!==6000)return false;
+      d.outcome="Success";
+      const paid=RS.checkout(s,d);
+      return paid.paid===6000&&paid.attempts.length===2&&RS.checkout(s,d).receipt===paid.receipt&&
+        RS.inventory(s).coupons.GIFT100===1&&RS.quote(s,second).total===204000;
+    })
+  );
   function tariffFamily(twoRooms=false) {
     const {s,d}=fixture("five");
     d.coupon="";d.guests.forEach(g=>{g.bus="No bus";g.side=g.role==="Child"?1:0;});
@@ -1874,7 +1948,7 @@ const acceptance=[
 ["Transport, bedding and high chairs","Try both a cot and crib for one adult with children in a room with two double beds. Compare a king room and check a single bus rider.","Actual bus and hotel inventory, high chair placement."],
 ["Affiliation, seating and help","Find Boston Shaloh House. In Staff demo, rename a table and change its seat count. Check the seating chart and existing bookings.","Final partner allocations, actual capacities and guest support contact."],
 ["Back and edit","Return to Guests and edit one family member.","Full regression on supported devices."],
-["Coupons and totals","Try FAMILY20 and an optional $5 donation. Check a family with pending pricing before attempting checkout.","Approved coupon eligibility, tax and unresolved family pricing."],
+["Coupons and totals","Try GIFT100 on a sample family, complete its test payment, then start a second sample family in the same browser. Enter GIFT100 again. Check that the discount disappears and the payment button is disabled. Clear the code or replace it with FAMILY20 and check the new total.","Approved coupon eligibility, tax and unresolved family pricing."],
 ["Save failures and stale edits","Open a draft in two tabs and edit it.","Database transactions and outage recovery."],
 ["Keyboard, zoom and mobile layout","Use the seating list with a keyboard and increase browser zoom.","Assistive technology and zoom verification."],
 ["Device and browser coverage","Complete the family booking on a phone and desktop.","Real iPhone and Android hardware."],
@@ -2145,7 +2219,7 @@ function toast(t){let z=document.querySelector("#toast");z.textContent=t;clearTi
 function fail(t){err=t;let x=document.querySelector("#error");if(!x){toast(t);return;}x.textContent=t;x.focus();x.scrollIntoView({block:"nearest"});}
 const icons={users:'<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 20v-2a4 4 0 0 0-3-3.9"/><circle cx="10" cy="7" r="4"/><path d="M16.5 3.2a4 4 0 0 1 0 7.6"/>',bed:'<path d="M3 18v3m18-3v3M3 11V5h18v6M2 18v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5ZM5 11V8h6v3m2 0V8h6v3"/>',table:'<path d="M3 12h18M5 12l-1 8m15-8 1 8M5 7l2 5m12-5-2 5M7 7h10"/>',receipt:'<path d="M6 3l2 1 2-1 2 1 2-1 2 1 2-1v18l-2-1-2 1-2-1-2 1-2-1-2 1zM9 8h6m-6 4h6m-6 4h3"/>',book:'<path d="M3 4h5a5 5 0 0 1 4 2 5 5 0 0 1 4-2h5v14h-5a5 5 0 0 0-4 2 5 5 0 0 0-4-2H3zM12 6v14"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 10h18"/>'};
 const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[n]||""}</svg>`;
-const btn=(text,act,cls="",value="")=>`<button type="button" class="btn ${cls}" data-act="${act}" data-val="${esc(value)}">${esc(text)}</button>`;
+const btn=(text,act,cls="",value="",disabled=false)=>`<button type="button" class="btn ${cls}" data-act="${act}" data-val="${esc(value)}"${disabled?" disabled":""}>${esc(text)}</button>`;
 const go=path=>{if(location.hash==="#"+path)render();else location.hash=path;};
 const options=(values,value)=>values.map(x=>{let [v,label]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${String(v)===String(value)?"selected":""}>${esc(label)}</option>`;}).join("");
 const field=(label,name,val,type="text",extra="")=>`<label class="field">${esc(label)}<input data-field="${esc(name)}" type="${type}" value="${esc(val)}" ${extra}></label>`;
@@ -2154,14 +2228,13 @@ const ck=(label,name,val)=>`<label class="check"><input type="checkbox" data-fie
 const area=(label,name,val)=>`<label class="field">${esc(label)}<textarea data-field="${esc(name)}" maxlength="800">${esc(val)}</textarea></label>`;
 const note=(label,name,val="")=>`<label class="field">${esc(label)}<input id="${name}" value="${esc(val)}" maxlength="120"></label>`;
 const errorbox=()=>`<div id="error" class="error" role="alert" tabindex="-1">${esc(err||storageTrouble)}</div>`;
-const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 13.</strong> Use fictional guest details. Payments are simulated. Confirmation emails go to the test inbox.</span></div></div>`;
+const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 14.</strong> Use fictional guest details. Payments are simulated. Confirmation emails go to the test inbox.</span></div></div>`;
 const crumbs=t=>`<div class="breadcrumbs"><a href="#welcome">Registration</a> &nbsp;/&nbsp; ${esc(t)}</div>`;
 const titled=(title,sub="")=>`<div class="titlebar"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:""}</div>`;
 function displayDate(iso){return new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
 function home(){let saved=tabKey&&s.drafts[tabKey],resume=saved&&!s.orders[tabKey]?.receipt;
 return `<section class="hero"><div class="wrap"><div class="eyebrow">${icon("cal")} ${displayDate(s.cfg.event)}</div><h1>Russian Shabbaton<br>Registration</h1><p>Bring your household together for Shabbat. Add your guests, choose a room, and find your places at the table.</p><div class="actions">${s.cfg.status==="Open"?`${btn(resume?"Resume registration":"Start registration",resume?"resume":"start","primary")}${btn("Try a sample family","sample","secondary")}${btn("Try five guests","five","secondary")}`:btn("View registration status","closed","secondary")}</div></div></section>${bar()}<div class="wrap homecontent">${errorbox()}<h2>Your registration at a glance</h2><p class="sectionlead">One booking keeps your family’s choices together.</p><div class="cards">${[["users","Guests","Add each person and their group affiliation."],["bed","Rooms and extras","Choose bedding, dining, and bus pickups."],["table","Tables and seats","See available places and seat your party together."],["receipt","Review and payment","Check your total and try a simulated payment."]].map(([i,t,p])=>`<div class="card"><div class="cardicon">${icon(i)}</div><h3>${t}</h3><p>${p}</p></div>`).join("")}</div><div class="strip">${icon("book")}<div><h3>Registration rules for review</h3><p>Review the room, dining and travel rules with the team.</p></div><a href="#rules" class="btn">Review the rules</a></div></div>`;}
-function summary(){
- const bill=RS.price(d,s.cfg);
+function summary(bill=RS.quote(s,d)){
  const count=RS.roomCount(d);
  const needed=RS.seatGuests(d,s.cfg).length;
  const selected=d.seats.length;
@@ -2239,7 +2312,7 @@ function familyFields(){
  return html+'<p>The second floor, all suites and all Junior and Executive rooms are reserved for staff. Room questions: <a href="https://russianshabbaton.com/contact-us/" target="_blank" rel="noopener">Contact us for more information</a>.</p>';
 }
 function room(){
- const bill=RS.price(d,s.cfg);
+ const bill=RS.quote(s,d);
  const extras=d.guests.map((g,i)=>{
   const a=RS.age(g.dob,s.cfg.event),row=bill.per[i];
   const dining=a!==null&&a>=5&&a<=11?sel("Dining choice",`g.${i}.meal`,g.meal,[["","Choose dining"],["Main dining","Main dining · "+money(s.cfg.childMain)],["Children’s dining","Children’s dining · "+money(s.cfg.childDining)]]):"";
@@ -2369,21 +2442,60 @@ function bookingDetails(d,b,c,editable=false,pair=""){
  }).join("");
  return `<section class="panel"><h3>Guests and contact</h3><p>${people}<br>${esc(d.contact)}</p>${edit(0,"guests")}</section><section class="panel"><h3>Rooms and bedding</h3>${roomRows}${connectionLabel(d,c,pair)?`<p>${esc(connectionLabel(d,c,pair))}</p>`:""}${d.requests?"<p>"+esc(d.requests)+"</p>":""}${edit(1,"rooms and extras")}</section><section class="panel"><h3>Dining, seats and transportation</h3><ul>${guestRows}</ul>${edit(1,"dining and bus choices")} ${edit(2,"table assignments")}</section>`;
 }
-let reviewedQuote="";
+let reviewedQuote="",couponTimer;
+function paymentOptions(b){
+ return b.total>0?`<div class="grid">${sel("Payment provider","provider",d.provider,["Stripe","PayPal"])}${sel("Simulated outcome","outcome",d.outcome,["Success","Decline","Cancel","Pending","Delayed confirmation","Interruption",...(d.provider==="PayPal"?["Approval before capture"]:[])])}</div>`:"<p>Your approved zero balance can be confirmed without a payment provider.</p>";
+}
+function couponFeedback(b){
+ if(b.couponIssue)return b.couponIssue+" Your total is shown without this discount. Clear the code or enter another to continue.";
+ return b.code&&b.reduction?"Discount applied. You save "+money(b.reduction)+".":"";
+}
+function watchCoupon(b){
+ clearTimeout(couponTimer);
+ if(!b.couponRecheckAt)return;
+ const bookingId=d.id;
+ couponTimer=setTimeout(()=>{
+  if(view!=="book"||stage!==3||d?.id!==bookingId)return;
+  s=read();
+  refreshPaymentQuote();
+ },Math.min(2147483647,Math.max(0,b.couponRecheckAt-Date.now())+1));
+}
+function refreshPaymentQuote(){
+ const itemized=document.querySelector("#itemized");
+ if(!itemized||view!=="book"||stage!==3)return;
+ const bill=RS.quote(s,d);
+ reviewedQuote=JSON.stringify(bill);
+ watchCoupon(bill);
+ itemized.innerHTML=billView(bill,s.cfg);
+ const aside=document.querySelector(".summary");
+ if(aside)aside.outerHTML=summary(bill);
+ const feedback=document.querySelector("#coupon-feedback");
+ feedback.textContent=couponFeedback(bill);
+ feedback.className=bill.couponIssue?"help":"hint";
+ document.querySelector('[data-field="coupon"]').setAttribute("aria-invalid",String(Boolean(bill.couponIssue)));
+ const pay=document.querySelector('[data-act="pay"]');
+ if(pay){
+  pay.disabled=Boolean(bill.couponIssue);
+  pay.textContent=bill.total===0?"Confirm zero balance":"Run test payment";
+ }
+ const controls=document.querySelector("#payment-options");
+ if(controls&&(bill.total>0)!==Boolean(controls.querySelector('[data-field="provider"]')))controls.innerHTML=paymentOptions(bill);
+}
 function review(){
- const b=RS.price(d,s.cfg),o=order();
+ const b=RS.quote(s,d),o=order();
  let pair="";
  if(RS.requiresConnecting(d,s.cfg)){
   if(d.pairHold?.until>Date.now())pair="Connecting pair held until "+new Date(d.pairHold.until).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
   else if(!b.pending.length)return bookingDetails(d,b,s.cfg,true,pair)+'<section class="panel"><p>The connecting pair needs a new availability check before payment.</p>'+btn("Check connecting room availability","renewPair","primary")+'</section>';
  }
  reviewedQuote=JSON.stringify(b);
+ watchCoupon(b);
  if(b.pending?.length)return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel"><h3>Price review</h3>${billView(b,s.cfg)}</section>`+policyPanel(s.cfg);
- return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel stack"><h3>Payment details</h3>${field("Coupon code","coupon",d.coupon,"text",'maxlength="35"')}<h4>Sponsorship opportunities</h4><p>Help cover all or part of a student’s or family’s attendance, sponsor one participant, or choose a custom amount.</p>${sel("Optional sponsorship","sponsorship",d.sponsorship||(Number(d.donation)>0?"Custom Sponsorship":"No sponsorship"),["No sponsorship",...RS.sponsorshipOptions])}${(d.sponsorship||Number(d.donation)>0)?field("Sponsorship amount in USD","donation",d.donation,"number",'step="0.01" min="0.01" max="100000"'):""}${ck("Someone else is paying","otherPayer",d.otherPayer)}${d.otherPayer?`<div class="grid">${field("Payer name","payer",d.payer)}${field("Payer email","payerEmail",d.payerEmail,"email")}</div>`:""}</section><section class="panel"><h3>Itemized total</h3><div id="itemized">${billView(b,s.cfg)}</div></section>${policyPanel(s.cfg)}<section class="panel stack"><h3>Test payment</h3>${o?.attempts?.length?`<div class="help">Last attempt · ${esc(o.status)}. Retrying uses ${esc(d.id)}.</div>`:""}${b.total>0?`<div class="grid">${sel("Payment provider","provider",d.provider,["Stripe","PayPal"])}${sel("Simulated outcome","outcome",d.outcome,["Success","Decline","Cancel","Pending","Delayed confirmation","Interruption",...(d.provider==="PayPal"?["Approval before capture"]:[])])}</div>`:"<p>Your approved zero balance can be confirmed without a payment provider.</p>"}</section>`;
+ return bookingDetails(d,b,s.cfg,true,pair)+`<section class="panel stack"><h3>Payment details</h3>${field("Coupon code","coupon",d.coupon,"text",`maxlength="35" autocapitalize="characters" spellcheck="false" aria-describedby="coupon-feedback" aria-invalid="${Boolean(b.couponIssue)}"`)}<p id="coupon-feedback" class="${b.couponIssue?"help":"hint"}" role="status" aria-live="polite">${esc(couponFeedback(b))}</p><h4>Sponsorship opportunities</h4><p>Help cover all or part of a student’s or family’s attendance, sponsor one participant, or choose a custom amount.</p>${sel("Optional sponsorship","sponsorship",d.sponsorship||(Number(d.donation)>0?"Custom Sponsorship":"No sponsorship"),["No sponsorship",...RS.sponsorshipOptions])}${(d.sponsorship||Number(d.donation)>0)?field("Sponsorship amount in USD","donation",d.donation,"number",'step="0.01" min="0.01" max="100000"'):""}${ck("Someone else is paying","otherPayer",d.otherPayer)}${d.otherPayer?`<div class="grid">${field("Payer name","payer",d.payer)}${field("Payer email","payerEmail",d.payerEmail,"email")}</div>`:""}</section><section class="panel"><h3>Itemized total</h3><div id="itemized">${billView(b,s.cfg)}</div></section>${policyPanel(s.cfg)}<section class="panel stack"><h3>Test payment</h3>${o?.attempts?.length?`<div class="help">Last attempt · ${esc(o.status)}. Retrying uses ${esc(d.id)}.</div>`:""}<div id="payment-options">${paymentOptions(b)}</div></section>`;
 }
 function booking(){if(!d)return `<div class="wrap page">${titled("Start a registration")}<a class="btn primary" href="#welcome">Go to registration</a></div>`;let title=stages[stage];
- const bill=stage===3?RS.price(d,s.cfg):null;
- const action=stage<3?btn("Continue","next","primary"):(bill.pending?.length||RS.requiresConnecting(d,s.cfg)&&!(d.pairHold?.until>Date.now()))?btn("Save and return","home"):btn(bill.total===0?"Confirm zero balance":"Run test payment","pay","primary");
+ const bill=stage===3?RS.quote(s,d):null;
+ const action=stage<3?btn("Continue","next","primary"):(bill.pending?.length||RS.requiresConnecting(d,s.cfg)&&!(d.pairHold?.until>Date.now()))?btn("Save and return","home"):btn(bill.total===0?"Confirm zero balance":"Run test payment","pay","primary","",Boolean(bill.couponIssue));
  return bar()+`<div class="wrap page">${crumbs(title)}<ol class="stepnav">${stages.map((t,i)=>`<li class="${i===stage?"here":i<stage?"done":""}">${i<stage?`<a href="#book/${i}">${t}</a>`:t}</li>`).join("")}</ol>${titled(title)}${errorbox()}<div class="booking"><div>${d.reviewUpdatedRules?'<p class="help">Room rates and bedding options have been updated. Please review your saved choices and the new total before payment.</p>':""}${[guests,room,seat,review][stage]()}${stage===0?ck("Skip reminders about this unfinished registration","reminderOptOut",d.reminderOptOut):""}${stage===3&&d.reviewUpdatedRules?ck("I reviewed the updated room choices, dining and total","reviewAccepted",d.reviewAccepted):""}<div class="actions">${stage?btn("Back","back"):btn("Save and return","home")}${action}</div></div>${summary()}</div></div>`;}
 function confirmation(){
  const o=order();if(!o)return home();
@@ -2475,8 +2587,8 @@ else if(k==="sponsorship"){d.sponsorship=v==="No sponsorship"?"":v;if(!d.sponsor
 else{d[k]=k==="roomCount"?Number(v):v;if(["roomCount","bed","floor","accessible"].includes(k)||k.startsWith("setup"))normalizeRoom(k==="roomCount");if(k==="choice"){d.choice=+v;d.requestOnly=!d.choice;normalizeRoom();}if(k==="provider"&&v!=="PayPal"&&d.outcome==="Approval before capture")d.outcome="Success";}}
 function newDraft(sample){if(s.cfg.status!=="Open"){go("closed");return;}d=RS.draft(sample);revision=null;activeDraft(d.id);saveDraft();go("book/0");}
 function isField(k){return /^(g\.\d+\.(role|dob|aff|bus|meal|chair|tier)|choice|bed|floor|accessible|connecting|sponsorship|donation|coupon|otherPayer|provider)$/.test(k);}
-document.addEventListener("input",e=>{let el=e.target,k=el.dataset.field;if(k&&view==="book"&&["text","email","number","textarea"].includes(el.type)){try{if(k.endsWith(".dob")&&/^\d{5,8}$/.test(el.value)){const digits=el.value;el.value=digits.slice(0,4)+"-"+digits.slice(4,6)+(digits.length>6?"-"+digits.slice(6):"");}else if(k.endsWith(".dob")&&/^\d{4}-\d{3,4}$/.test(el.value)){el.value=el.value.slice(0,7)+"-"+el.value.slice(7);}setField(k,el.value);saveDraft();}catch(ex){fail(ex.message);}}if(el.id==="search"){search=el.value;let list=document.querySelector("#ordersList");if(list)list.innerHTML=orderList();}});
-document.addEventListener("change",e=>{let el=e.target,k=el.dataset.field;if(!k||view!=="book")return;try{let v=el.type==="checkbox"?el.checked:el.value;setField(k,v);saveDraft();if(k.endsWith(".dob")&&stage===0){const i=k.split(".")[1],student=document.querySelector('[data-student-status="'+i+'"]');if(student)student.textContent=d.guests[i].student;const aside=document.querySelector(".summary");if(aside)aside.outerHTML=summary();return;}if(["coupon","donation"].includes(k)){let bill=RS.price(d,s.cfg),line=document.querySelector("#itemized"),aside=document.querySelector(".summary");reviewedQuote=JSON.stringify(bill);if(line)line.innerHTML=billView(bill,s.cfg);if(aside)aside.outerHTML=summary();if((bill.total>0)!==Boolean(document.querySelector('[data-field="provider"]')))render();}else if(k==="allowSplit"||isField(k)||k==="roomCount"||k.startsWith("extra")||k.startsWith("setup")||k.endsWith(".side")){let focusKey=k;render();let item=Array.from(document.querySelectorAll("[data-field]")).find(x=>x.dataset.field===focusKey);item?.focus({preventScroll:true});if(message){toast(message);message="";}}}catch(ex){fail(ex.message);}});
+document.addEventListener("input",e=>{let el=e.target,k=el.dataset.field;if(k&&view==="book"&&["text","email","number","textarea"].includes(el.type)){try{if(k.endsWith(".dob")&&/^\d{5,8}$/.test(el.value)){const digits=el.value;el.value=digits.slice(0,4)+"-"+digits.slice(4,6)+(digits.length>6?"-"+digits.slice(6):"");}else if(k.endsWith(".dob")&&/^\d{4}-\d{3,4}$/.test(el.value)){el.value=el.value.slice(0,7)+"-"+el.value.slice(7);}setField(k,el.value);saveDraft();if(k==="coupon"||k==="donation")refreshPaymentQuote();}catch(ex){fail(ex.message);}}if(el.id==="search"){search=el.value;let list=document.querySelector("#ordersList");if(list)list.innerHTML=orderList();}});
+document.addEventListener("change",e=>{let el=e.target,k=el.dataset.field;if(!k||view!=="book")return;try{let v=el.type==="checkbox"?el.checked:el.value;setField(k,v);saveDraft();if(k.endsWith(".dob")&&stage===0){const i=k.split(".")[1],student=document.querySelector('[data-student-status="'+i+'"]');if(student)student.textContent=d.guests[i].student;const aside=document.querySelector(".summary");if(aside)aside.outerHTML=summary();return;}if(k==="coupon"||k==="donation"){refreshPaymentQuote();}else if(k==="allowSplit"||isField(k)||k==="roomCount"||k.startsWith("extra")||k.startsWith("setup")||k.endsWith(".side")){let focusKey=k;render();let item=Array.from(document.querySelectorAll("[data-field]")).find(x=>x.dataset.field===focusKey);item?.focus({preventScroll:true});if(message){toast(message);message="";}}}catch(ex){fail(ex.message);}});
 async function click(act,v){if(act==="printChart"){window.print();return;}if(view==="staff"||view==="rules"){if(await deskAction(act,v))return;if(await staffAction(act,v))return;}
 switch(act){
 case "five":newDraft("five");return;
@@ -2535,18 +2647,18 @@ case "next":{
  if(stage===2&&(d.seatingHelp||RS.seatingError(s,d)))throw Error("Choose enough open seats for your party before continuing.");
  await lock(()=>{
   const latest=read();
-  if(stage===2&&RS.requiresConnecting(d,latest.cfg)&&!RS.price(d,latest.cfg).pending.length)RS.holdRequiredPair(latest,d);
+  if(stage===2&&RS.requiresConnecting(d,latest.cfg)&&!RS.quote(latest,d).pending.length)RS.holdRequiredPair(latest,d);
   d.step=stage+1;d.maxStep=Math.max(d.step,d.maxStep||0);saveDraft();
  });
  go("book/"+d.step);return;
 }
-case "pay":case "capture":case "verifyFail":{await lock(()=>{let t=read(),stored=t.drafts[d.id];if(stored.rev!==revision)throw Error("Reload the updated booking before paying.");let o=t.orders[d.id];if(act==="pay"){if(!RS.paymentLocked(o)&&RS.requiresConnecting(stored,t.cfg)&&!(stored.pairHold?.until>Date.now())){s=t;loadActive();render();throw Error("Check connecting room availability again before payment.");}if(!RS.paymentLocked(o)&&JSON.stringify(RS.price(stored,t.cfg))!==reviewedQuote){s=t;render();throw Error("The price or items changed. Review the updated total before continuing.");}o=RS.checkout(t,stored);}else if(act==="capture")o=RS.resolve(t,stored);else if(o?.status==="Checking your payment"){o.status="Declined";o.attempts.at(-1).result="Verified failure";}StaffModel.initial(o,t.cfg);persist(t);loadActive();});let pendingOrPaid=["Confirmed","Checking your payment","Staff review"].includes(order()?.status);if(pendingOrPaid)go("confirmation");else{go("book/3");toast("Payment did not complete. Retry with the same booking reference.");}return;}
+case "pay":case "capture":case "verifyFail":{await lock(()=>{let t=read(),stored=t.drafts[d.id];if(stored.rev!==revision)throw Error("Reload the updated booking before paying.");let o=t.orders[d.id];if(act==="pay"){if(!RS.paymentLocked(o)&&RS.requiresConnecting(stored,t.cfg)&&!(stored.pairHold?.until>Date.now())){s=t;loadActive();render();throw Error("Check connecting room availability again before payment.");}if(!RS.paymentLocked(o)&&JSON.stringify(RS.quote(t,stored))!==reviewedQuote){s=t;render();throw Error("The price or items changed. Review the updated total before continuing.");}o=RS.checkout(t,stored);}else if(act==="capture")o=RS.resolve(t,stored);else if(o?.status==="Checking your payment"){o.status="Declined";o.attempts.at(-1).result="Verified failure";}StaffModel.initial(o,t.cfg);persist(t);loadActive();});let pendingOrPaid=["Confirmed","Checking your payment","Staff review"].includes(order()?.status);if(pendingOrPaid)go("confirmation");else{go("book/3");toast("Payment did not complete. Retry with the same booking reference.");}return;}
 case "find":go(staffPath(v));return;
 default:return;}
 saveDraft();render();if(message){toast(message);message="";}}
 document.addEventListener("click",async e=>{let b=e.target.closest("[data-act]");if(!b)return;e.preventDefault();err="";try{await click(b.dataset.act,b.dataset.val);}catch(ex){fail(ex.message);}});
 window.addEventListener("hashchange",()=>{err="";render();window.scrollTo(0,0);main.focus({preventScroll:true});});
-window.addEventListener("storage",e=>{if(e.key===key){s=read();if(document.activeElement?.matches("input,textarea,select")&&view==="book"){toast("Another tab updated the demo.");return;}loadActive();render();}});
+window.addEventListener("storage",e=>{if(e.key===key){s=read();if(document.activeElement?.matches("input,textarea,select")&&view==="book"){if(stage===3&&s.drafts[d?.id]?.rev===revision)refreshPaymentQuote();toast("Another tab updated the demo.");return;}loadActive();render();}});
 async function startDesk() {
   if(DemoDesk.active)main.innerHTML='<div class="wrap page" role="status">Opening the shared practice desk…</div>';
   try {
