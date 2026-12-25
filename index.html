@@ -616,15 +616,15 @@ const sponsorshipOptions=["Sponsor a Student","Sponsor a Family","Sponsor an Ind
 const rateDefaults={infant:3000,small:6000,childMain:40000,childDining:20000,bus:6000,cot:6500,crib:5000,roomRate:0};
 // Confirmed December 21 accommodation rates, in cents. Child dining remains age based.
 const packageRates=Object.freeze({couple:79000,singleParent:85000,privateRoom:95000,studentDouble:65000,
- studentTriple:60000,singleDouble:79000,singleTriple:72000,olderChild:53000,childRoom:40000});
+ studentTriple:60000,singleDouble:79000,singleTriple:72000,olderChild:53000,teenWithSiblings:85000,childRoom:40000});
 const packageKeys=[null,"couple","couple","singleParent","privateRoom","studentDouble","studentTriple","singleDouble","singleTriple","couple"];
 const packageLabels={couple:"Shared room rate",singleParent:"Adult sharing with children",privateRoom:"Private room",
  studentDouble:"Student sharing with one student",studentTriple:"Student sharing with two students",singleDouble:"Single adult sharing with one adult",
- singleTriple:"Single adult sharing with two adults",pendingThirdAdult:"Third adult rate pending",
- pendingChildRoomDining:"Teen room and dining total pending",pendingDining:"Teen rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
+ singleTriple:"Single adult sharing with two adults",olderChild:"Third adult with parents, main dining included",
+ teenWithSiblings:"Teen with younger siblings, main dining included",pendingDining:"Teen rate pending",pendingRoom:"Room rate pending",chooseDining:"Choose a dining program"};
 function upgradeRates(config){
  if((config.rateRevision??0)<3)Object.assign(config,rateDefaults);
- config.rateRevision=8;
+ config.rateRevision=9;
  return config;
 }
 function dining(g,c){
@@ -653,7 +653,7 @@ function cancellationPreview(event,on,amount=0){
 const idSeat=(table,seat)=>`${table}·${seat}`;
 const cents=n=>Number.isFinite(+n)?Math.max(0,Math.round(+n*100)):0;
 const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n/100);
-function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:8,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
+function state(){return {schema:1,cfg:{event:"2027-03-26",minimum:18,status:"Open",adult:10000,adultName:"Adult ticket",third:7500,student:6000,teen:10000,...rateDefaults,rateRevision:9,bed:0,full:2500,earlyEnd:"",earlyPercent:0,holdMinutes:10,names:false,coupons:{FAMILY20:{value:2000,type:"fixed",limit:100},GIFT100:{value:100,type:"percent",limit:1}}},orders:{},drafts:{},latest:null,blocked:{},notes:[],help:[]};}
 function guest(role="Adult"){return {id:uid(),name:"",dob:"",role,aff:"",group:"",bus:"No bus",meal:"",chair:false,tier:"Subsidized",student:"Pending",email:""};}
 function draft(sample=false){
 let d={id:"RS-"+uid(),rev:0,step:0,guests:[guest()],contact:"",otherPayer:false,payer:"",payerEmail:"",choice:0,bed:"",floor:"Any",accessible:false,requests:"",roomCount:1,extra0:"None",connecting:false,linked:"",table:"",seats:[],donation:0,coupon:"",provider:"Stripe",outcome:"Success",seatingHelp:false};
@@ -713,6 +713,13 @@ function plans(d,c={event:"2027-03-26"}){
    children.familyRole="children";
    children.under12Room=children.guests.every(g=>{const years=age(g.dob,c.event);return years!==null&&years<12;});
   }
+ }
+ for(const room of rooms){
+  const teens=room.guests.filter(g=>g.role==="Child"&&age(g.dob,c.event)>=12&&age(g.dob,c.event)<18);
+  if(teens.length!==1)continue;
+  const others=room.guests.filter(g=>g!==teens[0]);
+  if(room.familyRole==="children"&&others.length>=1&&others.length<=3&&others.every(g=>age(g.dob,c.event)<12))room.teenRate="teenWithSiblings";
+  else if(others.filter(g=>["Adult","Partner"].includes(g.role)).length===2&&others.every(g=>g.role!=="Child"||age(g.dob,c.event)<12))room.teenRate="olderChild";
  }
  return rooms;
 }
@@ -834,8 +841,7 @@ function ticketKey(g,plan,years){
   if(years<3)return "infant";
   if(years<5)return "small";
   if(years<12)return g.meal==="Main dining"?"childMain":g.meal==="Children’s dining"?"childDining":"chooseDining";
-  if(plan.familyRole==="children")return "pendingChildRoomDining";
-  return plan.guests.filter(person=>person.role==="Adult"||person.role==="Partner").length===2?"pendingThirdAdult":"pendingDining";
+  return years<18&&plan.teenRate?plan.teenRate:"pendingDining";
  }
  if(plan.choice===10)return "couple";
  return packageKeys[plan.choice]||"pendingRoom";
@@ -851,9 +857,7 @@ function price(d,c){
   const rate=packageRates[key]??c[key];
   const hasRate=Number.isInteger(rate)&&rate>=0;
   if(!hasRate){
-   if(key==="pendingChildRoomDining")pending.add("Main dining for ages 12 to 17 is $400. Staff must confirm how dining is included in the room price before payment.");
-   else if(key==="pendingThirdAdult")pending.add("Staff must confirm the third adult price and whether it includes the $400 main dining fee before payment.");
-   else if(key==="pendingDining")pending.add("The rate for ages 12 to 17 in this room arrangement is awaiting confirmation.");
+   if(key==="pendingDining")pending.add("The rate for ages 12 to 17 in this room arrangement is awaiting confirmation.");
    else if(key==="chooseDining")pending.add("Choose a dining program for "+(g.name||"this child")+".");
    else pending.add("Complete the guest and room details to get a confirmed rate.");
   }
@@ -974,7 +978,7 @@ function resumeBooking(s,token,now=Date.now()){
 function upgradePreview(s){
  s.reminders||={};
  s.cfg.reminderMinutes??=1440;
- const ratesChanged=s.cfg.rateRevision!==8;
+ const ratesChanged=s.cfg.rateRevision!==9;
  upgradeRates(s.cfg);
  for(const d of Object.values(s.drafts)){
   if(paymentLocked(s.orders[d.id]))continue;
@@ -1085,7 +1089,7 @@ function runChecks() {
     const {s,d} = fixture(); d.guests[0].dob = "2015-03-26"; d.choice=9;
     return Boolean(RS.guestError(d,s.cfg)) && RS.price(d,s.cfg).per[0].key !== "olderChild";
   });
-  check("Child ticket totals and seat entitlements at six exact birthdays", [[3000,false],[6000,false],[6000,false],[40000,true],[40000,true],["pendingThirdAdult",true]], () => {
+  check("Child ticket totals and seat entitlements at six exact birthdays", [[3000,false],[6000,false],[6000,false],[40000,true],[40000,true],["olderChild",true]], () => {
     const {s,d}=fixture(), g=d.guests[2]; g.meal="Main dining";
     return [2,3,4,5,11,12].map(a => {g.dob=String(2027-a)+"-03-26"; const item=RS.price(d,s.cfg).per[2];
       return [a===12?item.key:item.base,RS.seatGuests(d,s.cfg).includes(g)];});
@@ -1224,9 +1228,9 @@ function runChecks() {
     d.coupon="";d.choice=8;d.extra0="Cot";d.bed=RS.roomRules[7][3][0];
     const b=RS.price(d,s.cfg);return [b.total,b.bedding,...b.per.map(p=>p.base)];
   });
-  check("Third adult total awaits confirmation and retains the required cot", [true,6500,false,true], () => {
+  check("Teen with both parents pays $530 including dining, plus the room cot", [53000,6500,0,217500], () => {
     const {s,d}=fixture(); d.guests.forEach(g=>g.bus="No bus");d.guests[2].dob="2014-03-26";d.coupon="";d.choice=9;d.extra0="Cot";
-    const b=RS.price(d,s.cfg);return [b.pending.length>0,b.bedding,b.per[2].hasRate,rejected(()=>RS.checkout(s,d))];
+    const b=RS.price(d,s.cfg);RS.assignTable(s,d,firstTable);return [b.per[2].base,b.bedding,b.pending.length,RS.checkout(s,d).paid];
   });
   check("Two room family pays one flat fee for all children", [247000,40000,0,40000,true], () => {
     const {s,d}=tariffFamily(true);const b=RS.price(d,s.cfg);
@@ -1244,12 +1248,12 @@ function runChecks() {
       return [...order.bill.per.map(row=>row.base),d.seats.length,order.paid,order.status];
     });
   }
-  check("A room with a teen has no children’s room charge and awaits the inclusive rate", [158000,false,9000,0,3,true,true], () => {
+  check("One teen with younger siblings pays $850 including dining", [158000,85000,9000,0,3,0,252000], () => {
     const {s,d}=tariffFamily(true);d.guests[4].dob="2013-03-26";
     RS.assignTable(s,d,firstTable);
     const b=RS.price(d,s.cfg);
-    return [b.per[0].base+b.per[1].base,b.per[4].hasRate,b.per[2].base+b.per[3].base,b.roomBase,d.seats.length,
-      b.pending.some(message=>message.includes("Main dining")),rejected(()=>RS.checkout(s,d))];
+    return [b.per[0].base+b.per[1].base,b.per[4].base,b.per[2].base+b.per[3].base,b.roomBase,d.seats.length,
+      b.pending.length,RS.checkout(s,d).paid];
   });
   check("Sponsorship choices survive checkout and export even with a full coupon", true, () => RS.sponsorshipOptions.every(option=>{
     const {s,d}=fixture(); d.guests.forEach(g=>g.bus="No bus");d.coupon="GIFT100";d.sponsorship=option;d.donation=12.34;
@@ -1424,7 +1428,6 @@ if(typeof module!=="undefined")module.exports=runChecks;
 const decisions=[
  ["Room inventory","Reserve the entire second floor and every suite, Junior room and Executive room for staff. Check final guest inventory and numbered floor diagrams with the hotel. Decide whether guests can reserve a specific room or request one for staff to assign."],
  ["Room occupancy","Infants count toward the standard five. The cot and crib option for one adult with up to three children in a room with two double beds does not change this limit. The hotel still needs to confirm whether any room permits five people plus one infant."],
- ["Unconfirmed prices","Confirm whether the single parent price includes the teen’s $400 main dining fee and the total for a third adult sharing with two parents."],
  ["Seating","Confirm which tables seat twelve, the groups for unnamed tables, whether to add table 6 and whether a high chair replaces a regular seat. Review final group allocations and restrictions."],
  ["Discounts and cancellations","Confirm real coupon codes and eligibility, the cancellation cutoff time and time zone, which charges are subject to the fee, and how to handle partial cancellations."],
  ["Opening registration","Agree when to release exact room numbers and send confirmation emails. Confirm reminder timing, and identify the payment and inventory owners for live verification and team testing."]];
@@ -1432,7 +1435,7 @@ const acceptance=[
 ["Event status and entry links","Switch the event to Closed, then resume a draft.","Live website links and opening authority."],
 ["Party and room limits","Try one adult with three children, a couple with three children, and a sixth guest.","Hotel inventory, occupancy and floor plan."],
 ["Singles pricing","Try three singles sharing with a cot, then two singles sharing. Check the per person rate and cot charge.","Verify the quoted totals against the December 21 rate sheet."],
-["Ages, students and dining","Try ages 17, 18, 24 and 25. Compare double and triple occupancy with validated student IDs.","Confirm the student verification process and whether the teen room rates include dining."],
+["Ages, students and dining","Try ages 17, 18, 24 and 25. Compare double and triple occupancy with validated student IDs.","Confirm student verification and check the two inclusive teen totals."],
 ["Guest and payer identity","Book the sample family and enter a separate payer.","Privacy review for real guests."],
 ["Transport, bedding and high chairs","Try both a cot and crib for one adult with children in a room with two double beds. Compare a king room and check a single bus rider.","Actual bus and hotel inventory, high chair placement."],
 ["Affiliation, seating and help","Find Boston Shaloh House. In Staff demo, rename a table and change its seat count. Check the seating chart and existing bookings.","Final partner allocations, actual capacities and guest support contact."],
@@ -1469,10 +1472,10 @@ function rulesPage(){
  <tr><td>Three students ages 18 to 24</td><td>${money(rates.studentTriple)} each, ${money(3*rates.studentTriple)} total. The $65 cot is included. Validated student IDs required.</td></tr>
  <tr><td>Two single adults</td><td>${money(rates.singleDouble)} each, ${money(2*rates.singleDouble)} total.</td></tr>
  <tr><td>Three single adults</td><td>${money(rates.singleTriple)} each, ${money(3*rates.singleTriple)} total including the cot.</td></tr>
- <tr><td>Couple with one child age 12 or older</td><td>${money(rates.couple)} for each parent. The third adult rate and dining inclusion await confirmation.</td></tr>
+ <tr><td>Couple with one child age 12 or older</td><td>${money(rates.couple)} for each parent. One teen aged 12 to 17 pays $530 as the third adult, including main dining. The required cot is charged separately.</td></tr>
  <tr><td>Couple with up to three children ages 0 to 17</td><td>In one room, pay ${money(rates.couple)} per parent, plus each younger child’s age and dining charge and any requested cot. </td></tr>
  <tr><td>Parents in one room, all children under 12 in the connecting room</td><td>${money(2*rates.couple)} for the parents, ${money(rates.childRoom)} once for the children’s room, plus each occupant’s applicable dining or program fee.</td></tr>
- <tr><td>Ages 12 to 17 in the children’s room</td><td>Main dining costs $400. A teen sharing with younger siblings is priced as an adult under the single parent rule. This room does not qualify for the $400 children’s room charge. Checkout awaits confirmation of how dining is included.</td></tr>
+ <tr><td>Ages 12 to 17 in the children’s room</td><td>One teen sharing with up to three younger siblings pays $850 including main dining. Add each younger child’s applicable fee. There is no additional children’s room or main dining charge for the teen.</td></tr>
  </tbody></table></div>
  <p>For one adult with up to three children, a room with two double beds allows a cot, a crib or both. A king room with a pullout allows one cot or one crib. A separate cot costs ${money(s.cfg.cot)} and a crib costs ${money(s.cfg.crib)} when offered. When everyone in one room is under 18, registration requires a verified connecting door to the adults’ room. If no eligible pair is available, change the arrangement or request staff assistance before checkout. Other connecting requests are optional and subject to availability.</p></section>
  <section class="panel"><h2>Dining, tickets and travel</h2><p>Ages 0 to 2 pay ${money(s.cfg.infant)} and ages 3 to 4 pay ${money(s.cfg.small)}. Both include free babysitting and exclude a main dining seat. Ages 5 to 11 receive free day camp and choose Main Dining for ${money(s.cfg.childMain)} with one seat or Children’s Dining for ${money(s.cfg.childDining)} without a main dining seat.</p><p>Roundtrip bus transportation costs ${money(s.cfg.bus)} per rider. Each rider chooses Brighton Beach, Crown Heights, Kensington or Queens. Discounts exclude bus charges and donations.</p>
@@ -1693,7 +1696,7 @@ const ck=(label,name,val)=>`<label class="check"><input type="checkbox" data-fie
 const area=(label,name,val)=>`<label class="field">${esc(label)}<textarea data-field="${esc(name)}" maxlength="800">${esc(val)}</textarea></label>`;
 const note=(label,name,val="")=>`<label class="field">${esc(label)}<input id="${name}" value="${esc(val)}" maxlength="120"></label>`;
 const errorbox=()=>`<div id="error" class="error" role="alert" tabindex="-1">${esc(err||storageTrouble)}</div>`;
-const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 11.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
+const bar=()=>`<div class="notice"><div class="wrap">${icon("info")}<span><strong>Registration demo · Version 12.</strong> Use fictional guest details. Payments and reminders are simulated.</span></div></div>`;
 const crumbs=t=>`<div class="breadcrumbs"><a href="#welcome">Registration</a> &nbsp;/&nbsp; ${esc(t)}</div>`;
 const titled=(title,sub="")=>`<div class="titlebar"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:""}</div>`;
 function displayDate(iso){return new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(iso+"T12:00:00Z"));}
@@ -1761,7 +1764,7 @@ function familyFields(){
   if(!p.choice){html+='<p class="help">This group needs a different arrangement. One adult may share with up to three children. The separate children’s room is available to a family booking one room for both parents and another for their children. <a href="https://russianshabbaton.com/contact-us/" target="_blank" rel="noopener">Ask the registration team for help</a>.</p></div>';continue;}
   const eligible=RS.roomOptions(p).filter(bed=>RS.fittingRooms(s,d,{...p,bed}).length);
   if(!eligible.length){html+='<p>No eligible sample rooms are available with these preferences. Change the preferences below or contact the team.</p></div>';continue;}
-  const description=p.parentTeenPair?"One parent with one teen · $790 each, main dining included":p.familyRole==="parents"?"Parents’ room":p.under12Room?"Children under 12 · $400 for the room plus each child’s dining or program fee":p.familyRole==="children"?"Connecting room with a teen · room and dining total pending":roomRules[p.choice-1][1];
+  const description=p.parentTeenPair?"One parent with one teen · $790 each, main dining included":p.familyRole==="parents"?"Parents’ room":p.under12Room?"Children under 12 · $400 for the room plus each child’s dining or program fee":p.teenRate==="teenWithSiblings"?"Teen with younger siblings · $850 for the teen including main dining":p.familyRole==="children"?"Connecting room · price requires staff review":roomRules[p.choice-1][1];
   html+=`<p>${esc(description)}</p>`;
   html+=sel("Base bedding",count===1?"bed":"setup"+i,p.bed,eligible.map(bed=>[bed,RS.bedLabel({...p,bed})]));
   const allowed=RS.extrasFor(p);
