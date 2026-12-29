@@ -765,9 +765,11 @@ if(gs.length===1&&adults.length)return [4];
 if([2,3].includes(gs.length)&&adults.length===gs.length&&gs.every(g=>["Single","Student"].includes(g.role))){
 return [...(gs.every(g=>eligibleStudent(g,c))?[gs.length===2?5:6]:[]),gs.length===2?7:8];}return [];
 }
-function guestError(d,c){let gs=d.guests;if(!gs.length)return "Add a lead guest.";for(let [i,g] of gs.entries()){if(!g.name.trim())return `Enter a name for guest ${i+1}.`;if(age(g.dob,c.event)===null)return `Enter a valid past birth date in MM-DD-YYYY format for ${g.name}.`;if(!g.aff||(g.aff==="Other affiliation"&&!g.group.trim()))return `Choose an affiliation for ${g.name}, or choose General / Other.`;}
+function guestError(d,c,{contactAlreadyValidated=false}={}){let gs=d.guests;if(!gs.length)return "Add a lead guest.";for(let [i,g] of gs.entries()){if(!g.name.trim())return `Enter a name for guest ${i+1}.`;if(age(g.dob,c.event)===null)return `Enter a valid past birth date in MM-DD-YYYY format for ${g.name}.`;if(!g.aff||(g.aff==="Other affiliation"&&!g.group.trim()))return `Choose an affiliation for ${g.name}, or choose General / Other.`;}
 if(age(gs[0].dob,c.event)<c.minimum||gs[0].role==="Child")return `The lead guest must be a responsible registrant aged ${c.minimum} or older in this demo.`;
 if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.contact))return "Enter a sample email for the lead guest.";
+// A pending payment keeps the contact requirements in force when it was submitted.
+if(contactAlreadyValidated)return familyPhoneError(d.familyPhone);
 for(const g of gs.slice(1)){
  const email=(g.email||"").trim();
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return "Enter a valid email for "+g.name+" or leave it blank.";
@@ -1012,7 +1014,7 @@ return {seats,chairs,used,coupons};}
 const bedFits=(count,capacity,people)=>Number.isInteger(count)&&count<=3&&count>0&&people<=capacity;
 function matches(s,d){if(roomCount(d)!==1||!choices(d,s.cfg).includes(+d.choice))return [];return fittingRooms(s,d,plans(d,s.cfg)[0]);}
 function freeSeats(s,d,t,now=Date.now()){const table=tableInfo(s,t);if(!onFloorPlan(table)||table.restricted)return [];const inv=seatingInventory(s,d.id,now);return Array.from({length:table.capacity},(_,i)=>idSeat(t,i+1)).filter(x=>!inv.seats[x]);}
-function check(s,d,now=Date.now()){if(d.reviewUpdatedRules&&!d.reviewAccepted)return "Review the updated room choices, dining and total before payment.";if(s.cfg.status!=="Open")return "New bookings are "+s.cfg.status.toLowerCase()+".";let e=guestError(d,s.cfg);if(e)return e;
+function check(s,d,now=Date.now(),options={}){if(d.reviewUpdatedRules&&!d.reviewAccepted)return "Review the updated room choices, dining and total before payment.";if(s.cfg.status!=="Open")return "New bookings are "+s.cfg.status.toLowerCase()+".";let e=guestError(d,s.cfg,options);if(e)return e;
 if(d.otherPayer&&(!d.payer.trim()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.payerEmail)))return "Enter the separate payer’s name and sample email.";
 let extras=extrasError(d,s.cfg);if(extras)return extras;
 let problem=roomError(d,s.cfg);if(problem)return problem;
@@ -1030,7 +1032,7 @@ const b=quote(s,d,now);if(b.pending.length)return b.pending.join(" ");
 return b.couponIssue;}
 function resolve(s,d,now=Date.now()){
 let o=s.orders[d.id];if(!o||o.status!=="Checking your payment")return o;
-let err=check(s,o.d,now);let ids=o.assigned?.length?o.assigned:[o.room];let roomAvailable=plans(o.d,s.cfg).every((p,i)=>fittingRooms(s,o.d,p,now).some(r=>r.id===ids[i]));
+let err=check(s,o.d,now,{contactAlreadyValidated:true});let ids=o.assigned?.length?o.assigned:[o.room];let roomAvailable=plans(o.d,s.cfg).every((p,i)=>fittingRooms(s,o.d,p,now).some(r=>r.id===ids[i]));
 const required=requiresConnecting(o.d,o.config||s.cfg);
 if(required&&(ids.length!==2||!isConnectingPair(...ids)))err="The held rooms do not form the required connecting pair. Staff review is needed.";
 if(err||!roomAvailable){o.status="Staff review";o.issue=err||"Room no longer available after the hold.";}else{o.status="Confirmed";if(required)o.pairVerified="Connecting rooms confirmed";o.receipt=o.receipt||"R-"+o.id.slice(3);o.paid=o.bill.total;o.received=now;}o.attempts.at(-1).result=o.status;return o;}
